@@ -458,6 +458,8 @@ const race = { code: '', rm: null, round: 0, wait: false, joined: 0, state: 'off
 const OPEN = !!window.NET, MAX = 4; // OPEN：獨立網站版，不用登入就能連線
 const linkOf = c => location.href.split('#')[0] + '#race-' + c;
 let room, roomP = null;
+/* 語音只在獨立網站版、和真人同房時開放（voice.js） */
+const syncVoice = () => window.VOICE?.sync(OPEN && !race.bot ? race.rm : null); setInterval(syncVoice, 1000);
 const getRoom = () => roomP || (roomP = (async () => { try { room = OPEN ? window.NET : window.claude?.use ? await claude.use('room') : null; } catch (e) { room = null; } return room; })());
 function addRes(code, r) { const a = st.chal[code] || (st.chal[code] = []); const i = a.findIndex(x => r.me ? x.me : !x.me && x.n === r.n); if (i < 0) a.push(r); else if (!r.me) a[i] = r; const ks = Object.keys(st.chal); if (ks.length > 40) delete st.chal[ks[0]]; }
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
@@ -542,7 +544,7 @@ function settle(rm) {
   if (Date.now() - race.joined > 4000) { race.nw = 0; rm.presence({ nw: 0 }); }
 }
 function lost(code) { if (race.code !== code) return; race.rm = null; race.state = 'fail'; toast('和房間的連線斷了'); if (route() === 'race') render(); }
-function leaveRoom() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); G = G && G.kind === 'race' ? null : G; go('race'); }
+function leaveRoom() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); syncVoice(); G = G && G.kind === 'race' ? null : G; go('race'); }
 const num = (x, a, b) => Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : a;
 function runners() {
   const now = {};
@@ -560,6 +562,7 @@ function peersChanged() {
     else { race.round = go1; race.wait = a.some(p => !p.me && p.s === 'play' && p.r === go1); }
   }
   if (route() === 'race') drawRoom(); else if (route() === 'game' && G?.kind === 'race') drawTrack();
+  syncVoice();
 }
 function startCount(r) {
   race.round = r; race.wait = false; const tok = ++counting; race.last = {}; if (dlg.open) dlg.close();
@@ -581,7 +584,7 @@ function vRoom() {
     main.innerHTML = `<div class="wrap page"><div class="row"><h1>和電腦對戰</h1><span>${LV[codeLv(race.code)]}，對手${BOTK[st.bot.k]}</span></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div></div></div></div>`;
     on({ leave: leaveRoom, back: () => openGame(G), start: () => startCount(race.round + 1) }); drawRoom(); return;
   }
-  main.innerHTML = `<div class="wrap page"><div class="row"><h1>房間 ${race.code}</h1><span>${LV[codeLv(race.code)]}</span><button class="btn alt sm" data-a="leave" style="margin-left:auto">離開房間</button></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div><div class="card stack">${OPEN ? `<h2>找朋友進來</h2><p>把連結傳給朋友，打開、填名字就能加入，不用登入。也可以請他們輸入挑戰碼 <b style="font-weight:400;font-size:24px">${race.code}</b>。</p><p data-copy style="overflow-wrap:anywhere">${esc(linkOf(race.code))}</p><div class="row"><button class="btn" data-a="cl">複製連結</button></div><p class="mute">連線會經過公開的免費傳訊服務，名字請用暱稱。</p>` : `<h2>找朋友進來</h2><p>請朋友打開這個網站，到「比賽」輸入挑戰碼 <b style="font-weight:400;font-size:24px" data-copy>${race.code}</b>。</p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button><claude-share hidden><button class="btn alt sm">邀請朋友開啟網站</button></claude-share></div><p class="mute">要同時開賽，朋友必須是你邀請、並登入 Claude 的人。其他人可以用同一個碼自己計時，再交換成績碼。</p>`}</div><div id="trk"></div></div></div></div>`;
+  main.innerHTML = `<div class="wrap page"><div class="row"><h1>房間 ${race.code}</h1><span>${LV[codeLv(race.code)]}</span><button class="btn alt sm" data-a="leave" style="margin-left:auto">離開房間</button></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div><div class="card stack">${OPEN ? `<h2>找朋友進來</h2><p>把連結傳給朋友，打開、填名字就能加入，不用登入。也可以請他們輸入挑戰碼 <b style="font-weight:400;font-size:24px">${race.code}</b>。</p><p data-copy style="overflow-wrap:anywhere">${esc(linkOf(race.code))}</p><div class="row"><button class="btn" data-a="cl">複製連結</button></div><p class="mute">連線會經過公開的免費傳訊服務，名字請用暱稱。${window.VOICE?.ok ? '右下角可以加入語音，比賽中也能講。語音是玩家之間直接連線，同房的人會知道你的網路位址；不認識的人進來時，點他的名字就能把他靜音。' : ''}</p>` : `<h2>找朋友進來</h2><p>請朋友打開這個網站，到「比賽」輸入挑戰碼 <b style="font-weight:400;font-size:24px" data-copy>${race.code}</b>。</p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button><claude-share hidden><button class="btn alt sm">邀請朋友開啟網站</button></claude-share></div><p class="mute">要同時開賽，朋友必須是你邀請、並登入 Claude 的人。其他人可以用同一個碼自己計時，再交換成績碼。</p>`}</div><div id="trk"></div></div></div></div>`;
   on({ leave: leaveRoom, back: () => openGame(G), cp: () => copy(race.code), cl: () => copy(linkOf(race.code)), ready: () => { const m = runners().find(p => p.me); race.rm.presence({ s: m && m.s === 'ready' ? 'lobby' : 'ready' }); drawRoom(); }, start: () => { const a = runners().filter(p => !p.off); startCount(Math.max(race.round, ...a.map(p => p.go), ...a.map(p => p.sn)) + 1); }, solo: () => vChal(race.code, true) });
   drawRoom();
 }
