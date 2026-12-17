@@ -1,6 +1,6 @@
 /* 比賽房間的即時語音（只用在獨立網站版）。
    聲音在玩家之間直接傳（WebRTC），不經過伺服器；連線前要交換的資訊走 net.js 的 signal。
-   一間最多四人，每兩人一條連線。進房間時預設不開，要自己按「加入語音」才會要麥克風。
+   一間最多四人，每兩人一條連線。進房間時預設不開，要自己按「麥克風」才會要麥克風、開始聽到大家。
    app.js 每秒呼叫 VOICE.sync(房間)，換房間或離開房間時就把語音收掉。 */
 (() => {
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -8,7 +8,7 @@
   const rid = () => Math.random().toString(36).slice(2, 10);
   const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
   const say = m => typeof toast === 'function' && toast(m);
-  let rm = null, on = false, mic = null, muted = false, ctx = null, bar = null, lvT = 0, key = '';
+  let rm = null, on = false, mic = null, muted = false, ctx = null, lvT = 0;
   const pcs = new Map(), pend = new Map(), fails = new Map(), retry = new Map(), hush = new Set(), talk = new Set();
 
   const meId = () => rm?.peers().find(p => p.isMe)?.peer || '';
@@ -111,29 +111,36 @@
     if (tell) rm?.presence({ vc: null, mu: null });
   }
   function toggleMic() {
-    if (!mic) { say('沒有麥克風權限。可以在瀏覽器網址列旁邊開啟，再重新加入語音'); return; }
+    if (!mic) { say('沒有麥克風權限。可以在瀏覽器網址列旁邊開啟，再重新整理'); return; }
     muted = !muted; mic.getAudioTracks().forEach(t => t.enabled = !muted); rm?.presence({ mu: muted ? 1 : 0 }); draw();
   }
 
-  /* ---------- 介面：畫面右下角一條小工具列，房間和比賽盤面都看得到 ---------- */
+  /* ---------- 介面：麥克風按鈕和名單由 app.js 放在房間頁、比賽盤面的工具列裡（data-v="mic"、data-vp），這裡只負責填內容 ---------- */
+  const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>', IC = { mic: svg(MIC), micoff: svg(MIC + '<path d="M4 4l16 16"/>') };
+  const icon = k => IC[k];
   function draw() {
-    if (!rm) { if (bar) { bar.remove(); bar = null; key = ''; } return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'vc'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', '語音聊天'); bar.onclick = click; document.body.append(bar); }
-    const ps = inVoice(); let h;
-    if (!on) h = `<button class="vb" data-v="join">加入語音</button>${ps.length ? `<span class="vn">${ps.length} 人在語音中</span>` : ''}`;
-    else {
-      const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
-        const tip = hush.has(k) ? '你把他靜音了' : bad ? '連不上' : st === 'connected' ? (sil ? '麥克風關著' : '') : '連線中';
-        return `<button class="vp${talk.has(k) ? ' on' : ''}${hush.has(k) || bad || st !== 'connected' ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${esc(nameOf(k))}${tip ? `<small>${tip}</small>` : ''}</button>`; };
-      h = `<button class="vp me${talk.has('me') ? ' on' : ''}${muted ? ' dim' : ''}" data-v="mic" aria-pressed="${!muted}">${muted ? '麥克風關' : '麥克風開'}</button>${ps.map(chip).join('')}${ps.length ? '' : '<span class="vn">等朋友加入語音</span>'}<button class="vb" data-v="off" aria-label="離開語音">離開</button>`;
+    const live = on && !muted, lab = live ? '麥克風開啟' : '麥克風關閉', ps = rm ? inVoice() : [];
+    for (const b of document.querySelectorAll('[data-v=mic]')) {
+      b.hidden = !rm; if (!rm) continue;
+      const h = icon(live ? 'mic' : 'micoff') + `<span>${lab}</span>`;
+      if (b.dataset.k !== h) { b.dataset.k = h; b.innerHTML = h; }
+      b.setAttribute('aria-pressed', live); b.classList.toggle('talking', talk.has('me'));
+      b.title = live ? '點一下關掉麥克風' : on ? '點一下打開麥克風' : '打開麥克風，和房間裡的人說話';
+      if (b.classList.contains('btn')) b.classList.toggle('alt', live);
     }
-    if (h !== key) { key = h; bar.innerHTML = h; }
+    const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
+      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st === 'connected' ? (sil ? '麥克風關閉' : '') : '連線中';
+      return `<button class="vp${talk.has(k) ? ' on' : ''}${on && (hush.has(k) || bad || st !== 'connected') ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${icon(hush.has(k) || sil ? 'micoff' : 'mic')}<span>${esc(nameOf(k))}</span>${tip ? `<small>${tip}</small>` : ''}</button>`; };
+    const h = !rm ? '' : ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '';
+    for (const el of document.querySelectorAll('[data-vp]')) if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = h; }
   }
-  function click(e) {
-    const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v;
-    if (v === 'join') join(); else if (v === 'off') { off(true); draw(); } else if (v === 'mic') toggleMic();
+  // 第一次按：要麥克風、加入語音；之後按：只開關麥克風，還是聽得到大家
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b || !rm) return; const v = b.dataset.v;
+    if (v === 'mic') { if (!on) join(); else toggleMic(); }
     else if (v === 'hush') { const k = b.dataset.k; if (hush.has(k)) hush.delete(k); else hush.add(k); const c = pcs.get(k); if (c?.el) c.el.muted = hush.has(k); talk.delete(k); draw(); }
-  }
+  });
 
   /* app.js 傳進目前的房間（沒有房間、和電腦對戰、Claude 版都傳 null） */
   function sync(r) {
