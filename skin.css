@@ -1,0 +1,63 @@
+/* 手寫數獨本＋三隻的家 */
+:root{--wall:light-dark(#ffd460,#3b2c4d);--wall2:light-dark(#ffe7a1,#4f3d63);--card:light-dark(#fffaf0,#2b2036);--ink:light-dark(#33231d,#fdeed3);--mute:light-dark(#6b4f3d,#cfbccb);--line:light-dark(#cbb695,#5d4a68);
+--red:light-dark(#c93a30,#ff9080);--red2:var(--ink);--rug:light-dark(#e98a5a,#75414c);--mint:light-dark(#b9e0d3,#2f6a66);--teal:light-dark(#17656b,#8ad9cf);--pencil:light-dark(#35517e,#b3ccff);--desk:light-dark(#c98f5c,#33251f);--desk2:light-dark(#bb7f4d,#3d2d25);--pen:light-dark(#d2322a,#ff8a7a);--rim:light-dark(#33231d,#f3dfc4);
+--w1:14px 5px 16px 7px/6px 15px 5px 17px;--w2:5px 17px 6px 14px/16px 6px 15px 5px;--w3:22px 9px 26px 11px/10px 24px 9px 26px;--hand:"Swei Gothic Web","PingFang TC","Microsoft JhengHei",sans-serif}
+h1,h2,h3,.brand,.bub .tx,.say,.quote,.pause p{font-family:var(--hand)}h1{font-size:clamp(30px,4.4vw,46px)}.brand{font-size:23px;font-weight:700}
+body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .18 0 0 0 0 .1 0 0 0 .22 -.06'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
+header{background:var(--card);border-bottom:3px solid var(--ink)}
+nav a{border-radius:0;font-size:16px;font-weight:700}nav a[aria-current]{background:none;color:inherit;position:relative}
+nav a[aria-current]::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:9px;background:var(--red);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M1 5C18 1 34 7 52 4S84 2 99 5C80 6 60 7 40 7' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100%;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M1 5C18 1 34 7 52 4S84 2 99 5C80 6 60 7 40 7' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100%}
+/* 色塊和線稿對不準的手工感 */
+.btn,.btn.alt,.card .btn.alt,.tx .btn.alt,dialog .btn.alt{position:relative;isolation:isolate;background:none;border:2.5px solid transparent;border-radius:var(--w1);box-shadow:none;font-family:var(--hand);font-weight:700;font-size:17px}
+.btn::after{content:"";position:absolute;inset:-2.5px;border:2.5px solid var(--ink);border-radius:inherit;pointer-events:none}
+.btn:nth-child(even){border-radius:var(--w2)}.btn.sm{font-size:15.5px}
+.btn::before{content:"";position:absolute;inset:3px -7px -7px 4px;background:var(--red);border-radius:inherit;z-index:-1;transition:inset .1s}.btn.alt::before{background:var(--wall2)}
+.btn:active,.btn.alt:active,.card .btn.alt:active,.tx .btn.alt:active,dialog .btn.alt:active{transform:none;box-shadow:none}.btn:active::before{inset:0}
+.card,dialog{border:2.5px solid var(--ink);border-radius:var(--w3)}.two>.stack>.card:nth-child(even){border-radius:var(--w1)}
+.lv{border:2.5px solid var(--ink);border-radius:var(--w3);box-shadow:none}.lv:nth-child(even){border-radius:var(--w1)}.lv b{font-weight:700;font-size:21px}.lv:active{box-shadow:none}.nextup{outline:0;background:var(--wall2)}
+.seg button,.whos button,.who li,input[type=text],textarea,select{border-radius:var(--w2)}.whos button{border:2.5px solid transparent}.whos button[aria-pressed=true]{border-color:var(--ink);background:var(--mint)}
+.track{border:2.5px solid var(--ink);border-radius:var(--w3);margin-top:12px}.bub .tx{border:2.5px solid var(--ink);border-radius:4px 20px 12px 22px/4px 14px 20px 12px;font-size:16px}.bub .tx h3{font-size:19px}
+/* 盤面：印刷的題目、鉛筆寫的答案、紅筆圈錯 */
+.bd>div{border-radius:5px 9px 6px 10px}.c{border-color:var(--line)}.c.g{font-family:Bitter,Georgia,serif;font-weight:600;font-variant-numeric:lining-nums;font-size:6.2cqw}
+.c i{font:400 8.2cqw/1 "Patrick Hand",var(--hand);color:var(--pencil);transform:translate(var(--dx,0),var(--dy,0)) rotate(var(--ro,0deg))}.c.er i{color:var(--pen)}.c.er{text-decoration:none}
+.c.er::after{inset:4%;border:0;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M30 7C20 1 6 6 4 19C3 32 18 38 29 33C39 28 38 11 25 5C21 3 16 4 13 6' fill='none' stroke='%23d2322a' stroke-width='2.400' stroke-linecap='round'/%3E%3C/svg%3E") center/100%}
+.nt{font-family:"Patrick Hand",var(--hand);font-size:3.3cqw;color:var(--pencil)}
+.c.smg{background-image:radial-gradient(ellipse 46% 26% at 48% 54%,light-dark(rgba(60,70,95,.2),rgba(200,210,255,.16)),transparent),radial-gradient(ellipse 22% 12% at 66% 40%,light-dark(rgba(60,70,95,.16),rgba(200,210,255,.12)),transparent)}
+.pad button,.tools button{border:2.5px solid var(--ink);box-shadow:none;border-radius:var(--w1)}.pad button:nth-child(even),.tools button:nth-child(even){border-radius:var(--w2)}.pad button{font-family:"Patrick Hand",var(--hand);font-size:36px}.pad button small{font-family:var(--hand);font-weight:500}.pad button:active{transform:scale(.94);box-shadow:none}
+.npad button{font-family:"Patrick Hand",var(--hand);font-size:21px;border-radius:var(--w2)}.tools button{font-size:14.5px;font-weight:700}.tools button.hot{box-shadow:none}
+/* 桌面上的練習簿 */
+body.ingame{background-color:var(--desk);background-image:repeating-linear-gradient(3deg,transparent 0 34px,var(--desk2) 34px 36px,transparent 36px 61px,var(--desk2) 61px 62px)}
+.ingame .play{padding-top:14px}.sheet{background:var(--card);border:2.5px solid var(--ink);border-radius:6px 10px 8px 12px;padding:30px 22px 22px;position:relative;background-image:linear-gradient(90deg,transparent 0 9px,light-dark(#eab0a2,#6b4650) 9px 10.5px,transparent 10.5px)}
+.sheet::before{content:"";position:absolute;left:16px;right:16px;top:-11px;height:26px;background:repeating-linear-gradient(90deg,transparent 0 9px,var(--ink) 9px 13px,transparent 13px 30px);border-radius:3px}
+.sheet .st{font-size:17px;font-weight:700}.sheet .tm{font-family:"Patrick Hand",var(--hand);font-size:32px}
+.side .ck{background:var(--card);padding:0 12px 0 8px;border-radius:var(--w2)}.ingame .side{padding-top:0}
+.stamp{position:absolute;z-index:1;width:26%;pointer-events:none;color:var(--red);animation:stamp 1.7s both}.stamp svg{width:100%;display:block}@keyframes stamp{0%{opacity:0;transform:scale(2) rotate(-20deg)}14%{opacity:.85;transform:scale(.92) rotate(-12deg)}22%{transform:scale(1) rotate(-12deg)}70%{opacity:.7;transform:rotate(-12deg)}100%{opacity:0;transform:rotate(-12deg)}}
+/* 觀眾席 */
+.crew{display:grid;gap:10px}.crew .say{background:var(--card);border:2.5px solid var(--ink);border-radius:var(--w3);padding:10px 16px;min-height:54px;font-size:18px;line-height:1.4;position:relative;margin:0;display:flex;align-items:center}
+.crew .say::after{content:"";position:absolute;bottom:-11px;left:var(--tail,50%);width:18px;height:18px;background:var(--card);border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:translateX(-50%) rotate(45deg) skew(12deg,12deg)}
+.crew:not([data-on]) .say{visibility:hidden}.seats{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:end}.seat{width:78px;transition:transform .18s}.seat svg{display:block;width:100%}
+.crew[data-on=r] .seat[data-s=r],.crew[data-on=f] .seat[data-s=f],.crew[data-on=d] .seat[data-s=d]{transform:translateY(-7px) rotate(-3deg)}.crew[data-on=r]{--tail:17%}.crew[data-on=d]{--tail:83%}
+.side.hint .crew,.crew[hidden]{display:none}.side:not(.hint).calm .bub{display:none}
+.ends{display:grid;gap:8px;margin:0;padding:0;list-style:none}.ends li{display:grid;grid-template-columns:58px auto;justify-content:start;gap:12px;align-items:center}.ends svg{width:58px;display:block}.ends p{font-family:var(--hand);font-size:17.5px;line-height:1.4;background:var(--card);border:2.5px solid var(--ink);border-radius:4px 20px 12px 22px/4px 14px 20px 12px;padding:6px 16px}.ends li:nth-child(even){margin-left:34px}
+.lamp .glow{animation:glow 1s infinite alternate}
+/* 首頁房間 */
+.home{position:relative;flex:1;display:grid;place-items:center;background:light-dark(#dba06a,#80564f);overflow:hidden}.room{container-type:inline-size;position:relative;width:100%;max-width:min(1500px,calc((100dvh - 72px)*1.778));margin:auto}.room.tall{max-width:max(350px,min(760px,calc((100dvh - 128px)*.634)))}.room .tag text,.room svg text{font-weight:700}.room>svg{display:block;overflow:visible;width:100%;font-family:var(--hand)}.room .num{font-family:"Patrick Hand",var(--hand)}
+.home:not(.n){background:linear-gradient(#ffd460 0 66%,#dba06a 66%)}.home.n{background:linear-gradient(#6a5484 0 66%,#80564f 66%)}
+.obj{cursor:pointer;outline:0}.obj>g:first-child{transition:transform .18s;transform-box:fill-box;transform-origin:50% 100%}.obj:hover>g:first-child,.obj:focus-visible>g:first-child{transform:rotate(-1.6deg) scale(1.025)}.obj:hover .tagp,.obj:focus-visible .tagp{fill:#ffe07a}.obj:focus-visible .tagp{stroke-width:5}
+.pet{cursor:pointer;outline:0}.pet.hop{animation:hop .42s}@keyframes hop{35%{transform:translateY(-16px)}70%{transform:translateY(0)}85%{transform:translateY(-4px)}}.pet:focus-visible{outline:3px dashed var(--ink)}
+.room .b{position:absolute;margin:0;font:500 clamp(14px,1.42cqw,20px)/1.4 var(--hand);color:#33231d;background:#fffaf0;border:2.5px solid #33231d;border-radius:var(--w3);padding:.42em .8em;width:max-content;pointer-events:none;animation:pop .25s both}.room .b::after{content:"";position:absolute;width:13px;height:13px;background:#fffaf0;border:solid #33231d;border-width:0 2.5px 2.5px 0}
+.room .b.dn{transform:translateY(-100%)}.room .b.dn::after{bottom:-9px;left:var(--t,50%);transform:rotate(45deg) skew(10deg,10deg)}.room .b.lf::after{left:-9px;top:38%;transform:rotate(135deg) skew(10deg,10deg)}.room .b.rt::after{right:-9px;top:45%;transform:rotate(-45deg) skew(10deg,10deg)}.room .b{animation:none}
+.room .b,.say,.ends p{text-wrap:balance}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lq{display:flex;align-items:center;gap:10px;font-size:15.5px;margin-top:4px}.lq svg{width:44px;flex:none}
+@media(min-width:821px){.racing .lane{height:43px}.racing .track{--dw:52px}.racing .play{grid-template-columns:minmax(0,max(400px,min(600px,calc(100dvh - 400px)))) minmax(280px,400px)}.racing .crew .say{min-height:50px}.racing .pad button{min-height:50px}}
+@media(max-width:820px){.track{margin-top:0}nav a{font-size:14px}nav a[aria-current]::after{bottom:-1px}.sheet{padding:8px 10px 12px 18px}.sheet::before{display:none}.ingame .play{padding-top:0}.pad button{font-size:29px}
+.crew{grid-template-columns:46px minmax(0,1fr);gap:8px;align-items:center;height:50px}.crew .say{order:2;min-height:0;padding:4px 12px;font-size:15.5px;line-height:1.25;border-radius:var(--w2);max-height:50px}.crew .say::after{display:none}.seats{order:1;display:block}.seat{width:46px;display:none;transform:none!important}.crew[data-on=r] .seat[data-s=r],.crew[data-on=f] .seat[data-s=f],.crew[data-on=d] .seat[data-s=d],.crew:not([data-on]) .seat[data-s=f]{display:block}
+.ends p{font-size:16px}.ends li:nth-child(even){margin-left:16px}.ends svg,.ends li{--x:0}}
+@media(prefers-reduced-motion:reduce){.stamp{opacity:.6}}
+body:has(.home){background-color:light-dark(#dba06a,#80564f)}
+.room.tall .b{font-size:clamp(14px,3.3cqw,21px)}
+/* 巴福柔是大狗：體型約是貓咪的兩倍 */
+@media(min-width:821px){.seats{grid-template-columns:1fr 1.5fr 1fr}.seat{width:64px}.seat[data-s=f]{width:116px}.crew[data-on=r]{--tail:14%}.crew[data-on=d]{--tail:86%}}
+.ends li{grid-template-columns:50px auto}.ends svg{width:50px}.ends li[data-k=f]{grid-template-columns:92px auto}.ends li[data-k=f] svg{width:92px}
+@media(max-width:820px){.ends li{grid-template-columns:42px auto}.ends svg{width:42px}.ends li[data-k=f]{grid-template-columns:72px auto}.ends li[data-k=f] svg{width:72px}}

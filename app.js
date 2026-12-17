@@ -1,0 +1,666 @@
+/* 巴福柔數獨：畫面與流程 */
+{
+const S = window.SDK, B = window.BANK;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
+const main = $('#main'), dlg = $('#dlg');
+const LV = { 1: '入門', 2: '簡單', 3: '中等', 4: '困難', 5: '專家' };
+const LVD = { 1: '只需要看宮裡缺什麼', 2: '會用到行列摒除和唯一餘數', 3: '會用到區塊摒除和數對', 4: '會用到隱性數對和三數組', 5: '會用到 X-Wing、摩天樓這類技巧' };
+const ALPH = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const PEN = 10000;
+const two = n => String(n).padStart(2, '0');
+const ymd = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const clock = ms => { const s = Math.floor(ms / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' + two(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + two(s % 60); };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- 角色（圖在 art.js） ---------- */
+const A = window.ART, CHN = A.CH.map(c => c.name), who = () => A.CH[st.who] ? st.who : 0;
+const dogHead = (m, c) => A.bust(who(), m, c), dogSit = m => A.sit(who(), m), dogRun = (w, on) => A.run(w, on);
+const TK = window.TALK, KEYOF = { 0: 'f', 1: 'r', 4: 'd' }, turn = l => [l[0], l.slice(2)];
+const whoBtns = (cur, pic) => `<div class="whos" role="group" aria-label="角色">${A.SHOW.map(i => `<button type="button" data-a="who" data-w="${i}" aria-pressed="${i === cur}">${pic(i)}<span>${CHN[i]}</span></button>`).join('')}</div>`;
+const PAW = cls => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12c3.4 0 6.2 3 6.2 5.800 0 2-1.500 3-3.200 3-1.100 0-1.900-.5-3-.5s-1.900.5-3 .5c-1.700 0-3.200-1-3.200-3C5.800 15 8.600 12 12 12Z"/><ellipse cx="4.600" cy="10.500" rx="2.100" ry="2.900" transform="rotate(-20 4.600 10.500)"/><ellipse cx="9.300" cy="6.200" rx="2.200" ry="3.200"/><ellipse cx="14.700" cy="6.200" rx="2.200" ry="3.200"/><ellipse cx="19.400" cy="10.500" rx="2.100" ry="2.900" transform="rotate(20 19.400 10.500)"/></svg>`;
+const paws = n => `<span class="paws" role="img" aria-label="${n} 個腳印，滿分 3 個">${[1, 2, 3].map(k => PAW(k <= n ? 'on' : '')).join('')}</span>`;
+const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const IC = {
+  home: ic('<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M10 20v-6h4v6"/>'), learn: ic('<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>'),
+  play: ic('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16"/>'), race: ic('<path d="M6 21V4M6 4c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>'), stats: ic('<path d="M5 20v-7M12 20V5M19 20v-10"/>'),
+  ok: ic('<path d="M4 12.5l5 5L20 6.5"/>'), note: ic('<path d="M4 20l1-4L16 5l3 3L8 19z"/>'), del: ic('<path d="M8 6h12v12H8l-5-6zM12 10l4 4M16 10l-4 4"/>'), undo: ic('<path d="M9 5L4 10l5 5M4 10h9a6 6 0 0 1 0 12h-2" transform="translate(0 -2)"/>'), redo: ic('<path d="M15 5l5 5-5 5M20 10h-9a6 6 0 0 0 0 12h2" transform="translate(0 -2)"/>'), hint: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"/>'), all: ic('<circle cx="6" cy="6" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="18" cy="6" r="1"/><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/><circle cx="6" cy="18" r="1"/><circle cx="12" cy="18" r="1"/><circle cx="18" cy="18" r="1"/>')
+};
+
+/* ---------- 儲存：先存這台裝置，能連線時再合併到自己的雲端紀錄 ---------- */
+const KEY = 'xiaohei-sudoku-v1';
+const blank = () => ({ name: '', who: 0, opt: { err: true, note: true }, games: {}, daily: {}, les: {}, sprint: { best: 0, log: [] }, cur: {}, chal: {}, bot: { n: 1, k: 1 } });
+let st = blank();
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && typeof o === 'object') st = { ...st, ...o }; } catch (e) { }
+let cloud = null, dirty = false, busy = false, cloudT = 0;
+function save(sync) {
+  try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { }
+  if (sync && cloud) { dirty = true; clearTimeout(cloudT); cloudT = setTimeout(push, 1200); }
+}
+const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
+function mergeIn(r) {
+  if (!isObj(r)) return;
+  if (isObj(r.games)) for (const [k, v] of Object.entries(r.games)) if (isObj(v) && !st.games[k] && LV[v.lv] && v.t > 0) st.games[k] = { ...v };
+  if (isObj(r.daily)) for (const [k, v] of Object.entries(r.daily)) if (isObj(v) && !st.daily[k]) st.daily[k] = { ...v };
+  if (isObj(r.les)) for (const t of S.ORDER) if (isObj(r.les[t])) { const a = les(t); for (const f of ['paw', 'ok', 'miss', 'hint']) a[f] = Math.max(a[f], +r.les[t][f] || 0); }
+  if (isObj(r.sprint)) {
+    st.sprint.best = Math.max(st.sprint.best, +r.sprint.best || 0);
+    const m = new Map([...(Array.isArray(r.sprint.log) ? r.sprint.log : []), ...st.sprint.log].filter(isObj).map(x => [x.ts, { ...x }]));
+    st.sprint.log = [...m.values()].sort((a, b) => a.ts - b.ts).slice(-60);
+  }
+}
+const bundle = () => JSON.parse(JSON.stringify({ games: st.games, daily: st.daily, les: st.les, sprint: st.sprint }));
+async function push() {
+  if (busy || !cloud || !dirty) return; busy = true; dirty = false;
+  try { await cloud.set(bundle()); } catch (e) { if (e && ['invalid_argument', 'revoked', 'not_granted', 'quota_exceeded'].includes(e.code)) cloud = null; else { dirty = true; cloudT = setTimeout(push, 15000); } }
+  busy = false; if (dirty && cloud) { clearTimeout(cloudT); cloudT = setTimeout(push, 2000); }
+}
+async function connectCloud() {
+  try {
+    if (!window.claude?.use) return;
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    const id = db && user && await user.id(); if (!id) return;
+    const ref = db.doc('data/users/' + id + '/progress');
+    ref.onSnapshot(s => {
+      if (s.metadata.fromCache || s.metadata.hasPendingWrites) return;
+      const before = JSON.stringify(bundle()); if (s.exists) mergeIn(s.data());
+      const first = !cloud; cloud = ref; const after = JSON.stringify(bundle());
+      if (after !== before) { save(); if (['home', 'learn', 'stats', 'play'].includes(route())) render(); }
+      if (first && (!s.exists || JSON.stringify(sortKeys(s.data())) !== JSON.stringify(sortKeys(bundle()))) && (Object.keys(st.games).length || Object.keys(st.les).length || st.sprint.best)) save(true);
+    }, () => { cloud = null; });
+  } catch (e) { }
+}
+const sortKeys = o => Array.isArray(o) ? o.map(sortKeys) : isObj(o) ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sortKeys(o[k])])) : o;
+const les = t => st.les[t] || (st.les[t] = { paw: 0, ok: 0, miss: 0, hint: 0 });
+
+/* ---------- 題目 ---------- */
+function makePuzzle(lv, seed) {
+  const r = S.rng(S.hash(seed)), bank = B.puz[lv], base = S.parse(bank[Math.floor(r() * bank.length)]), v = S.transform(r).grid(base);
+  return { p: v, sol: S.solve(v)[0] };
+}
+const newCode = lv => { const first = [...ALPH].filter((_, i) => i % 5 + 1 === lv); return pick(first) + [0, 0, 0, 0].map(() => pick([...ALPH])).join(''); };
+const codeLv = c => ALPH.indexOf(c[0]) % 5 + 1;
+const cleanCode = s => { const c = String(s).toUpperCase().replace(/[^0-9A-Z]/g, ''); return c.length === 5 && [...c].every(x => ALPH.includes(x)) ? c : null; };
+const dailyLv = d => [5, 1, 2, 2, 3, 3, 4][new Date(d + 'T12:00:00').getDay()];
+function position(t) {
+  const r = S.rng(Math.random() * 2 ** 32 | 0), s = pick(B.pos[t]), g0 = S.parse(s.slice(0, 81)), c0 = s.length > 81 ? g0.map((_, i) => parseInt(s.substr(81 + i * 2, 2), 36)) : S.candidates(g0);
+  const tf = S.transform(r), g = tf.grid(g0), c = tf.masks(c0);
+  return { t, g, c, sol: S.solve(g)[0], steps: S.findAll(t, g, c) };
+}
+const isPlace = t => S.ORDER.indexOf(t) < 4;
+
+/* ---------- 盤面元件 ---------- */
+class Board {
+  constructor(el, tap, label = '數獨盤面') {
+    el.classList.add('bd'); el.innerHTML = `<div role="group" aria-label="${label}"></div>`; this.k = []; this.el = el;
+    this.c = [...Array(81).keys()].map(i => {
+      const b = document.createElement('button'); b.type = 'button'; b.tabIndex = i ? -1 : 0; b._i = i;
+      b.base = 'c' + (i % 9 === 8 ? ' r9' : i % 3 === 2 ? ' r3' : '') + (i > 71 ? ' b9' : S.ROW(i) % 3 === 2 ? ' b3' : ''); b.style.cssText = `--ro:${(i * 37) % 13 - 6}deg;--dx:${((i * 29) % 9 - 4) / 3}px;--dy:${((i * 17) % 7 - 3) / 3}px`; el.firstChild.append(b); return b;
+    });
+    if (tap) el.addEventListener('click', e => { const b = e.target.closest('.c'); if (b) tap(b._i); }); else this.c.forEach(b => { b.tabIndex = -1; b.disabled = true; b.style.cursor = 'default'; });
+  }
+  draw({ v, p, n, cls = () => '', nc = () => '', focus = -1 }) {
+    this.c.forEach((b, i) => {
+      const cl = b.base + (p && p[i] ? ' g' : '') + ' ' + cls(i), key = cl + '|' + v[i] + '|' + (v[i] ? '' : n ? S.digits(n[i]).map(d => d + nc(i, d)).join() : '');
+      if (this.k[i] !== key) {
+        this.k[i] = key; b.className = cl;
+        if (v[i]) { if (p && p[i]) b.textContent = v[i]; else b.innerHTML = `<i>${v[i]}</i>`; } else if (n && n[i]) b.innerHTML = '<span class="nt">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => n[i] & S.bit(d) ? `<b class="${nc(i, d)}">${d}</b>` : '<b></b>').join('') + '</span>'; else b.textContent = '';
+        b.setAttribute('aria-label', S.cname(i) + '，' + (v[i] ? v[i] : n && n[i] ? '筆記 ' + S.digits(n[i]).join(' ') : '空格'));
+      }
+      if (focus >= 0) b.tabIndex = i === focus ? 0 : -1;
+    });
+  }
+}
+/* 依講解階段，決定每格的顏色 */
+function stepPaint(s, stage, g, c) {
+  const U = new Set(s.units.flatMap(u => S.UNITS[u])), V = new Set((s.covers || []).flatMap(u => S.UNITS[u])), K = new Set(s.cells), E = new Set(s.elim.map(e => e[0] * 10 + e[1]));
+  const bl = new Set(s.t === 'hb' || s.t === 'hl' ? S.blockers(g, s.units[0], s.digits[0], s.cells[0]) : []), D = new Set([...s.digits, ...(s.pair || [])]);
+  const lone = s.t === 'ns';
+  return {
+    cls: i => stage < 1 ? '' : stage === 1 ? (lone ? (K.has(i) ? 'hp' : '') : U.has(i) ? 'hu' : '') : K.has(i) ? 'hp' : bl.has(i) ? 'hb' : U.has(i) ? 'hu' : V.has(i) ? 'hv' : '',
+    nc: (i, d) => stage < 2 ? '' : E.has(i * 10 + d) ? 'x' : K.has(i) && D.has(d) ? 'h' : ''
+  };
+}
+
+/* ---------- 共用 ---------- */
+let toastT; const toast = m => { $('#toast').textContent = m; clearTimeout(toastT); toastT = setTimeout(() => $('#toast').textContent = '', 2600); };
+function openDlg(html, on = {}) {
+  dlg.innerHTML = `<div class="stack">${html}</div>`; dlg.onclick = e => { const b = e.target.closest('[data-a]'); if (b) { if (on[b.dataset.a]?.(b) !== false) dlg.close(); } }; if (!dlg.open) dlg.showModal();
+}
+async function copy(t, b) { try { await navigator.clipboard.writeText(t); toast('已複製'); } catch (e) { toast('沒辦法自動複製，請長按文字自己複製'); const x = $('[data-copy]'); if (x) getSelection().selectAllChildren(x); } }
+const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
+const route = () => (location.hash.slice(1) || 'home').split('-')[0];
+const on = (map) => main.onclick = e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) map[b.dataset.a]?.(b); };
+function streak() { let n = 0; const d = new Date(); if (!st.daily[ymd(d)]) d.setDate(d.getDate() - 1); while (st.daily[ymd(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
+const nextLesson = () => S.ORDER.find(t => !les(t).paw);
+const rate = t => { const l = les(t), n = l.ok + l.miss + l.hint; return n >= 3 ? l.ok / n : null; };
+const weakest = () => S.ORDER.filter(t => rate(t) !== null && rate(t) < .8).sort((a, b) => rate(a) - rate(b))[0];
+
+/* ---------- 首頁 ---------- */
+let homeT = 0;
+function vHome() {
+  const day = ymd(), lv = dailyLv(day), d = new Date(), h = d.getHours(), done = st.daily[day], cur = st.cur.daily && st.cur.daily.date === day, nl = nextLesson(), wk = weakest(), f = st.cur.free;
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches, night = dark || h >= 19 || h < 6;
+  const part = done ? 'done' : h < 5 || h >= 22 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'noon' : 'evening', gs = Object.values(st.games).sort((a, b) => a.ts - b.ts).slice(-5), mx = Math.max(1, ...gs.map(g => g.t));
+  const pct = f && Math.round(f.v.filter((x, i) => x && !f.p[i]).length / f.p.filter(x => !x).length * 100);
+  const tall = main.clientWidth < 900;
+  const svg = window.SCENE({ tall, night, date: d, lv: LV[lv], done: done && clock(done.t), cur, streak: streak(), books: S.ORDER.map(t => les(t).paw), next: nl ? '下一課 ' + S.TECH[nl].name : wk ? '加強 ' + S.TECH[wk].name : '十二課都上完了', bars: gs.length ? [...Array(5 - gs.length).fill(0), ...gs.map(g => g.t / mx)] : [.3, .55, .4, .7, .9], cont: f ? `${LV[f.lv]}，寫到 ${pct}%` : '' });
+  const pos = tall ? { d: ['dn', 'left:3%;bottom:auto;top:max(7.2%,4.4em);--t:38%;max-width:52%'], r: ['dn', 'left:2%;top:44.6%;--t:54%;max-width:31%'], f: ['dn', 'right:1.5%;top:64.6%;--t:46%;max-width:52%'] } : { d: ['dn', 'left:2.5%;top:14%;--t:44%;max-width:22%'], r: ['lf', 'left:30.500%;top:50.400%;max-width:17.5%'], f: ['rt', 'right:34.600%;top:44.200%;max-width:16.800%'] };
+  main.innerHTML = `<h1 class="sr">三隻的家</h1><section class="home ${night ? 'n' : ''}"><div class="room ${tall ? 'tall' : ''}">${svg}${['d', 'r', 'f'].map(k => `<p class="b ${pos[k][0]}" data-b="${k}" style="${pos[k][1]}">${TK.HOME[part][k]}</p>`).join('')}</div></section>`;
+  const poke = b => { const k = b.dataset.k, e = $(`[data-b=${k}]`), o = e.textContent; let t; do t = pick(TK.POKE[k]); while (t === o); e.textContent = t; b.classList.remove('hop'); void b.getBoundingClientRect(); b.classList.add('hop'); };
+  on({ daily: () => done ? go('stats') : startDaily(day), play: () => f ? openGame(f) : go('play'), learn: () => go(nl || wk ? 'learn' : 'learn'), sprint: () => go('sprint'), race: () => go('race'), stats: () => go('stats'), poke });
+  $$('.obj', main).forEach(a => a.addEventListener('click', e => e.preventDefault())); $$('.pet', main).forEach(x => x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); poke(x); } });
+}
+addEventListener('resize', () => { clearTimeout(homeT); homeT = setTimeout(() => { if (route() === 'home' && ($('.room')?.classList.contains('tall') !== main.clientWidth < 900)) vHome(); }, 150); });
+
+/* ---------- 選題 ---------- */
+function vPlay() {
+  const avg = lv => { const a = Object.values(st.games).filter(g => g.lv === lv); return a.length ? { n: a.length, best: Math.min(...a.map(g => g.t)) } : null; }, f = st.cur.free;
+  main.innerHTML = `<div class="wrap page"><h1>選一題來解</h1><div class="two"><div class="lvs">${[1, 2, 3, 4, 5].map(l => { const a = avg(l); return `<button class="lv" data-a="new" data-l="${l}"><b>${LV[l]}</b><span class="r">${a ? `最快 ${clock(a.best)}` : '還沒解過'}</span><span class="mute">${LVD[l]}</span><span class="r mute">${a ? `${a.n} 題` : ''}</span></button>`; }).join('')}</div>
+  <div class="stack">${f ? `<div class="card stack"><h2>還有一題沒解完</h2><p>${LV[f.lv]}，已經用了 ${clock(f.t)}。</p><div id="pv"></div><button class="btn" data-a="cont">繼續解</button></div>` : `<div class="bub">${dogHead('think')}<div class="tx"><p>還沒想好的話，先從能在十分鐘內解完的難度開始。卡住時按「提示」，我會先講看哪裡，再講為什麼。</p></div></div>`}
+  <div class="card stack"><h2>60 秒快眼</h2><p>只練找位置的速度，不用解完整題。</p><button class="btn alt" data-a="sprint">開始計時</button></div></div></div></div>`;
+  if (f) new Board($('#pv'), null, '未完成的題目').draw({ v: f.v, p: f.p });
+  const start = l => openGame(newGame('free', l, 'free:' + Math.random()));
+  on({ new: b => { const l = +b.dataset.l; if (f && f.v.some((x, i) => x !== f.p[i])) openDlg(`<h2>開新的一題？</h2><p>進行到一半的${LV[f.lv]}題會被換掉。</p><div class="row"><button class="btn" data-a="y">開新的</button><button class="btn alt" data-a="n">先不要</button></div>`, { y: () => start(l), n: () => { } }); else start(l); }, cont: () => openGame(f), sprint: () => go('sprint') });
+}
+function newGame(kind, lv, seed, ex = {}) {
+  const z = makePuzzle(lv, seed);
+  return { id: kind + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, lv, p: z.p, sol: z.sol, v: z.p.slice(), n: Array(81).fill(0), auto: false, t: 0, err: 0, hints: 0, hist: [], fut: [], ...ex };
+}
+function startDaily(day) { const c = st.cur.daily; openGame(c && c.date === day ? c : newGame('daily', dailyLv(day), 'daily:' + day, { date: day })); }
+
+/* ---------- 解題畫面 ---------- */
+let G = null, sel = -1, paused = false, H = null, gb = null, last = 0;
+const timed = g => g.kind === 'race' || g.kind === 'chal';
+function openGame(g) { G = g; msg = ''; sel = -1; paused = false; H = null; last = Date.now(); if (g.kind !== 'race') { st.cur[g.kind] = g; save(); } go('game'); }
+const notesOn = () => st.opt.note !== false; // 筆記開關：關掉只是收起來，寫過的內容留著
+const full = g => g.v.every(Boolean);
+const KIND = g => g.kind === 'daily' ? '每日一題' : g.kind === 'race' ? `第 ${g.round} 局` : g.kind === 'chal' ? `挑戰 ${g.code}` : '自由練習';
+function padHTML() { return `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="d" data-d="${d}" aria-label="填 ${d}">${d}<small></small></button>`).join('')}</div>`; }
+const npadHTML = () => `<div class="npad" id="npad" role="group" aria-label="筆記">${IC.note}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="n" data-d="${d}" aria-label="筆記 ${d}">${d}</button>`).join('')}</div>`;
+function vGame() {
+  if (!G) { go('play'); return; }
+  const t = timed(G);
+  main.innerHTML = `<div class="wrap">${G.kind === 'race' ? '<div id="trk" style="max-width:1036px;margin:0 auto 6px"></div>' : ''}<div class="play"><div class="sheet"><div class="st"><span>${KIND(G)}，${LV[G.lv]}</span><span id="er"></span><span class="tm" id="tm" role="timer"></span>${t ? '' : '<button class="btn alt sm" data-a="pause">暫停</button>'}</div><div class="rel"><div id="bd"></div><div id="ps"></div></div></div>
+  <div class="side" id="side">${crewHTML()}<div class="bub" id="bub"></div>${padHTML()}${npadHTML()}<div class="tools">
+  ${t ? `<button data-a="quit">${IC.race}退出</button>` : ''}<button data-a="del">${IC.del}擦掉</button><button data-a="undo" id="bundo">${IC.undo}復原</button><button data-a="redo" id="bredo">${IC.redo}重做</button>${t ? `<button data-a="sub" id="bsub">${IC.ok}交卷</button>` : `<button data-a="hint">${IC.hint}提示</button>`}</div>
+  <div class="row"><label class="row ck"><input type="checkbox" id="onote" ${notesOn() ? 'checked' : ''}>使用筆記</label>${t ? '' : `<button class="btn alt sm" data-a="auto" id="bauto">一鍵填筆記</button><button class="btn alt sm" data-a="check">檢查</button><label class="row ck"><input type="checkbox" id="oerr" ${st.opt.err ? 'checked' : ''}>填錯馬上告訴我</label>`}<label class="row ck"><input type="checkbox" id="otalk" ${talkOn() ? 'checked' : ''}>三隻可以講話</label></div></div></div></div>`;
+  gb = new Board($('#bd'), i => { if (paused || G.done) return; act = Date.now(); sel = i; drawGame(); });
+  const o = $('#oerr'); if (o) o.onchange = () => { st.opt.err = o.checked; save(); drawGame(); };
+  $('#otalk').onchange = e => { st.opt.talk = e.target.checked; save(); if (!talkOn()) hush(); $('#crew').hidden = !talkOn(); };
+  $('#onote').onchange = e => { st.opt.note = e.target.checked; save(); drawGame(); };
+  on({ d: b => put(+b.dataset.d), n: b => note(+b.dataset.d), sub: submit, del: erase, undo: () => travel('hist', 'fut'), redo: () => travel('fut', 'hist'), hint: () => hint(), more: () => hint(), do: doHint, hx: () => { H = null; drawGame(); }, hl: b => { const x = b.dataset.t; go('learn-' + x); }, auto: () => { if (G.done || paused) return; change(() => { G.n = S.candidates(G.v); G.auto = true; }); }, check, pause: togglePause, quit: quitGame });
+  if (G.kind === 'race') drawTrack();
+  $('#crew').hidden = !talkOn(); drawGame(); tick();
+  if (talkFor !== G) { talkFor = G; Object.assign(tk, { gap: 0, rel: {}, mile: 0, ok: 0, rub: [], seen: {} }); act = Date.now(); nap(false); setTimeout(() => talk(timed(G || {}) ? 'start' : 'lucky', 1), 500); }
+}
+/* ---------- 觀眾席：三隻在旁邊說話。比賽中只講進度，不透露對錯 ---------- */
+let talkFor = null, act = Date.now(); const tk = { run: 0, gap: 0, used: {}, rel: {}, mile: 0, ok: 0, rub: [], seen: {}, nap: false };
+const talkOn = () => st.opt.talk !== false;
+const crewHTML = () => `<div class="crew" id="crew" aria-hidden="true"><p class="say"></p><div class="seats">${['r', 'f', 'd'].map(k => `<div class="seat" data-s="${k}">${A.bust(TK.WHO[k], tk.nap && k === 'r' ? 'sleep' : 'ok')}</div>`).join('')}</div></div>`;
+const hush = () => { tk.run++; $('#crew')?.removeAttribute('data-on'); };
+function nap(on) { if (tk.nap === on) return; tk.nap = on; const e = $('.seat[data-s=r]'); if (e) e.innerHTML = A.bust(1, on ? 'sleep' : 'ok'); }
+function choose(a, key) { const u = tk.used[key] || (tk.used[key] = []), left = a.map((_, i) => i).filter(i => !u.includes(i)); if (!left.length) { u.length = 0; return choose(a, key); } const i = pick(left); u.push(i); return a[i]; }
+function talk(ev, force) {
+  const now = Date.now(); if (!talkOn() || !G || G.done || paused || route() !== 'game' || !$('#crew') || (!force && now < tk.gap)) return;
+  const id = ++tk.run; let t = 0; if (ev !== 'idle') nap(false);
+  for (const l of choose(TK.L[ev], ev)) { const [k, x] = turn(l); setTimeout(() => { const c = $('#crew'); if (id !== tk.run || !c) return; c.dataset.on = k; $('.say', c).textContent = x; }, t); t += 1400 + x.length * 105; }
+  setTimeout(() => { if (id === tk.run) hush(); }, t + 2600); tk.gap = now + t + 8000;
+}
+function watchRace() {
+  const a = runners().filter(p => p.r === race.round && !p.off && ['play', 'done'].includes(p.s)), me = a.find(p => p.me); if (!me) return; const sc = p => p.s === 'done' ? 101 : p.pr, mine = sc(me);
+  for (const p of a) if (!p.me) {
+    const now = Math.sign(sc(p) - mine), was = tk.rel[p.id]; if (p.s === 'done' && !tk.seen[p.id]) { tk.seen[p.id] = 1; tk.rel[p.id] = 1; talk('oppdone', 1); continue; }
+    if (now && was && now !== was && mine > 4) { if (now > 0) talk({ 0: 'passF', 1: 'passR', 4: 'passD', 2: 'passG', 3: 'passP' }[p.a] && Math.random() < .7 ? { 0: 'passF', 1: 'passR', 4: 'passD', 2: 'passG', 3: 'passP' }[p.a] : 'behind'); else if (a.every(q => q.me || sc(q) < mine)) talk('ahead'); }
+    if (now) tk.rel[p.id] = now;
+  }
+}
+function watch() {
+  if (!G || G.done || paused || route() !== 'game') return; const quiet = Date.now() - act;
+  if (G.kind === 'race') watchRace();
+  if (quiet > 45000) { if (quiet < 400000 && Date.now() - (tk.idle || 0) > 55000) { tk.idle = Date.now(); talk('idle'); } if (quiet > 80000) nap(true); }
+  const tot = G.p.filter(x => !x).length, m = Math.floor(G.v.filter((x, i) => x && !G.p[i]).length / tot * 4); if (m > tk.mile) { tk.mile = m; if (m < 4) talk(['', 'q25', 'half', 'q75'][m]); }
+}
+setInterval(watch, 1000);
+function stampBox(i) {
+  const b = S.BOX(i), e = $('.sheet .rel'); if (!e) return; const d = document.createElement('div'); d.className = 'stamp'; d.style.left = (b % 3) * 33.3 + 3.6 + '%'; d.style.top = Math.floor(b / 3) * 33.3 + 3.6 + '%'; d.innerHTML = PAW(''); e.append(d); setTimeout(() => d.remove(), 1750); talk('box');
+}
+const endLines = (ev, key) => { if (!race.end || race.end.key !== key) race.end = { key, l: pick(TK.END[ev]) }; return `<ul class="ends">${race.end.l.map(l => { const [k, x] = turn(l); return `<li data-k="${k}">${A.bust(TK.WHO[k], ev === 'win' ? 'happy' : 'ok')}<p>${x}</p></li>`; }).join('')}</ul>`; };
+const snap = () => [G.v.slice(), G.n.slice(), G.auto];
+function change(f) { act = Date.now();  const s = snap(); f(); G.hist.push(s); if (G.hist.length > 120) G.hist.shift(); G.fut = []; H = null; drawGame(); persist(); }
+function persist() { if (G.kind === 'race' || G.done) return; st.cur[G.kind] = G; const h = G.hist, f = G.fut; G.hist = h.slice(-25); G.fut = f.slice(-25); save(); G.hist = h; G.fut = f; }
+function travel(a, b) { if (!G[a].length || paused || G.done) return; let v; do { v = G.v.join(); G[b].push(snap());[G.v, G.n, G.auto] = G[a].pop(); } while (!notesOn() && G[a].length && v === G.v.join()); H = null; drawGame(); persist(); if (G.kind === 'race') raceProgress(); }
+const strict = () => st.opt.err && !timed(G); // 比賽一律不透露對錯
+function put(d) {
+  if (sel < 0) { say('先點一個空格，再選數字。'); return; }
+  if (paused || G.done || G.p[sel]) return;
+  const i = sel, t = timed(G);
+  if (G.v[i] === d) { erase(); return; }
+  const bad = d !== G.sol[i], was = G.v[i]; msg = '';
+  if (bad && strict()) { G.err++; tk.ok = 0; if (talkOn()) talk('wrong', 1); else msg = '這格不對，再看一次同列、同行、同宮。'; } else if (!t && !bad && ++tk.ok % 7 === 0) talk('streak');
+  change(() => { G.v[i] = d; G.n[i] = 0; if (!bad || !strict()) S.PEERS[i].forEach(j => G.n[j] &= ~S.bit(d)); });
+  if ((t || !bad) && !reduced) { const c = gb.c[i]; c.classList.add('pop'); setTimeout(() => c.classList.remove('pop'), 240); }
+  if (G.kind === 'race') raceProgress();
+  const bx = S.UNITS[18 + S.BOX(i)]; if (!was && bx.every(j => G.v[j]) && (t || bx.every(j => G.v[j] === G.sol[j])) && !full(G)) stampBox(i);
+  if (t && !was && full(G)) talk('full', 1);
+  if (!t && full(G)) { if (G.v.every((x, k) => x === G.sol[k])) finish(); else say(`填滿了，但有 ${G.v.filter((x, k) => x !== G.sol[k]).length} 格不對。按「檢查」看看是哪幾格。`); }
+}
+function note(d) {
+  if (!notesOn() || paused || G.done) return;
+  if (sel < 0) { say('先點一個空格，再選數字。'); return; }
+  if (G.p[sel]) return; if (G.v[sel]) { toast('這格已經填了答案，先擦掉才能寫筆記'); return; }
+  const i = sel; msg = ''; change(() => { G.n[i] ^= S.bit(d); });
+}
+/* 交卷：只說有沒有錯，不說在哪裡、有幾格。盤面沒改過就不能再交一次 */
+function submit() {
+  if (G.done || !full(G) || G.rej === G.v.join()) return;
+  if (G.v.every((x, k) => x === G.sol[k])) { finish(); return; }
+  G.err++; G.rej = G.v.join(); if (G.kind === 'race') raceProgress(); persist(); drawGame(); tick();
+  const rj = choose(TK.L.reject, 'reject');
+  openDlg(`<h2 style="color:var(--pen)">有錯，再檢查看看</h2><ul class="ends">${rj.map(l => { const [k, x] = turn(l); return `<li data-k="${k}">${A.bust(TK.WHO[k], 'think')}<p>${x}</p></li>`; }).join('')}</ul><p>這次交卷加 10 秒。改好以後可以再交一次。</p><button class="btn" data-a="n">繼續解</button>`, { n: () => { } });
+}
+function erase() { if (sel < 0 || paused || G.done || G.p[sel] || (!G.v[sel] && !(notesOn() && G.n[sel]))) return; change(() => { if (G.v[sel]) { G.v[sel] = 0; (G.sm = G.sm || {})[sel] = 1; const n = Date.now(); tk.rub = tk.rub.filter(x => n - x < 30000).concat(n); } else G.n[sel] = 0; }); if (tk.rub.length > 2) { tk.rub = []; talk('erase'); } if (G.kind === 'race') raceProgress(); }
+let msg = ''; const say = m => { if (timed(G)) { toast(m); return; } msg = m; H = null; drawGame(); };
+function check() { if (G.done || paused) return; const w = wrongs(); if (!w.length) { say('目前填的都正確。'); return; } G.err += st.opt.err ? 0 : w.length; H = { wrong: w }; drawGame(); }
+const wrongs = () => [...Array(81).keys()].filter(i => G.v[i] && G.v[i] !== G.sol[i]);
+function gameCands() { const c = S.candidates(G.v); if (G.auto) for (let i = 0; i < 81; i++) if (!G.v[i] && G.n[i] & S.bit(G.sol[i])) c[i] &= G.n[i]; if (G.el) G.el.forEach((m, i) => c[i] &= ~m); return c; }
+function hint() {
+  if (paused || G.done) return;
+  if (H && H.step) { if (H.stage < 2) H.stage = 2; drawGame(); return; }
+  const w = wrongs(); G.hints++;
+  if (w.length) { H = { wrong: w }; drawGame(); return; }
+  let c = gameCands(), s = S.next(G.v, c); if (!s) { c = S.candidates(G.v); s = S.next(G.v, c); }
+  if (!s) { const i = G.v.findIndex(x => !x); s = { t: 'ns', cells: [i], digits: [G.sol[i]], units: S.CELL_UNITS[i], place: [i, G.sol[i]], elim: [] }; }
+  les(s.t).hint++; H = { step: s, stage: 1, c, e: S.explain(s, G.v, c), pre: pick(TK.HINT[who()]) }; save(true); drawGame();
+}
+function doHint() {
+  const { step: s, c } = H;
+  msg = ''; change(() => { if (s.place) { const [i, d] = s.place; G.v[i] = d; G.n[i] = 0; S.PEERS[i].forEach(j => G.n[j] &= ~S.bit(d)); sel = i; } else if (!notesOn()) { G.el = G.el || Array(81).fill(0); s.elim.forEach(([i, d]) => G.el[i] |= S.bit(d)); msg = '刪掉的數字我記下來了。再按「提示」看下一步。'; } else { G.n = c.slice(); s.elim.forEach(([i, d]) => G.n[i] &= ~S.bit(d)); G.auto = true; } });
+  if (G.v.every((x, k) => x === G.sol[k])) finish();
+}
+function togglePause() { if (G.done) return; paused = !paused; last = Date.now(); $('[data-a=pause]').textContent = paused ? '繼續' : '暫停'; $('#ps').innerHTML = paused ? `<div class="pause">${dogHead('sleep')}<p>休息一下，時間停住了。</p><button class="btn" data-a="pause">繼續</button></div>` : ''; $('#bd').style.visibility = paused ? 'hidden' : ''; persist(); }
+function drawGame() {
+  if (!G || route() !== 'game' || !gb) return;
+  const s = H && H.step, showC = s && H.stage > 1 && !s.place, P = s ? stepPaint(s, H.stage, G.v, H.c) : null, W = new Set(H && H.wrong || []), tm = timed(G), dv = sel >= 0 && !tm ? G.v[sel] : 0, st8 = strict(), nOn = notesOn();
+  const clash = i => G.v[i] && !G.p[i] && S.PEERS[i].some(j => G.v[j] === G.v[i]);
+  gb.draw({
+    v: G.v, p: G.p, n: showC ? H.c : nOn ? G.n : null, focus: sel < 0 ? 0 : sel,
+    cls: i => { const e = W.has(i) || (G.v[i] && !tm && (st8 ? G.v[i] !== G.sol[i] : clash(i))) ? ' er' : ''; if (P) return P.cls(i) + e; return (i === sel ? 'sl' : dv && G.v[i] === dv ? 'sm' : sel >= 0 && S.SEES[sel][i] ? 'pe' : '') + (!G.v[i] && G.sm?.[i] ? ' smg' : '') + e; },
+    nc: P ? P.nc : (i, d) => dv === d ? 'h' : ''
+  });
+  const left = d => 9 - G.v.filter((x, i) => x === d && (!st8 || x === G.sol[i])).length;
+  if (!tm) $$('.pad button', main).forEach(b => { const n = left(+b.dataset.d); b.classList.toggle('out', n <= 0); b.lastChild.textContent = n > 0 ? '剩' + n : '完成'; });
+  $('#npad').hidden = !nOn; $$('#npad button').forEach(b => b.setAttribute('aria-pressed', sel >= 0 && !G.v[sel] && !!(G.n[sel] & S.bit(+b.dataset.d)))); const ba = $('#bauto'); if (ba) ba.hidden = !nOn;
+  const bs = $('#bsub'), fl = tm && full(G); if (bs) { bs.disabled = !fl || G.rej === G.v.join(); bs.classList.toggle('hot', !bs.disabled); }
+  $('#bundo').disabled = !G.hist.length; $('#bredo').disabled = !G.fut.length;
+  $('#er').textContent = tm ? (bs.disabled ? (G.err ? `退回 ${G.err} 次` : '') : '填滿了，可以交卷') : G.err ? `錯 ${G.err} 次` : '';
+  $('#side').className = 'side' + (H ? ' hint' : msg ? '' : ' calm');
+  $('#bub').innerHTML = bubble();
+}
+function bubble() {
+  const w = (m, t, b = '') => `${dogHead(m)}<div class="tx">${t}${b && `<div class="row">${b}</div>`}</div>`, x = '<button class="btn alt sm" data-a="hx">我自己來</button>';
+  if (H && H.wrong) return w('think', `<p>${H.wrong.length === 1 ? '圈起來的這格' : `圈起來的 ${H.wrong.length} 格`}填錯了，先改掉再往下解。</p>`, '<button class="btn alt sm" data-a="hx">知道了</button>');
+  if (H) { const { step: s, e, stage } = H, T = S.TECH[s.t]; return stage < 2 ? w('think', `<h3>${H.pre}用「${T.name}」</h3><p>${e.area}</p>`, `<button class="btn sm" data-a="more">再說清楚一點</button>${x}`) : w('ok', `<h3>${T.name}</h3><p>${e.why}${e.act}</p>`, `<button class="btn sm" data-a="do">${s.place ? '幫我填' : '幫我刪'}</button>${x}<button class="btn alt sm" data-a="hl" data-t="${s.t}">練這個技巧</button>`); }
+  if (msg) return w(/不對|不是|差一點/.test(msg) ? 'think' : 'ok', `<p>${msg}</p>`);
+  return '';
+}
+function tick() {
+  if (route() !== 'game' || !G) return; const now = Date.now();
+  if (!G.done) { if (timed(G)) G.t = now - G.t0; else if (!paused && !document.hidden) G.t += Math.min(now - last, 2000); }
+  last = now; const e = $('#tm'); if (e) { const s = clock(G.t + (timed(G) ? G.err * PEN : 0)); if (e.textContent !== s) e.textContent = s; }
+}
+setInterval(tick, 250); setInterval(() => { if (G && route() === 'game' && !G.done && !paused) persist(); }, 5000);
+const usedTech = p => Object.keys(S.grade(p).used).sort((a, b) => S.ORDER.indexOf(a) - S.ORDER.indexOf(b));
+function finish() {
+  tick(); G.done = true; H = null; msg = ''; const t = G.t + (timed(G) ? G.err * PEN : 0);
+  const prev = Object.values(st.games).filter(g => g.lv === G.lv).map(g => g.t), used = usedTech(G.p);
+  st.games[G.id] = { k: G.kind, lv: G.lv, t, e: G.err, h: G.hints, ts: Date.now() };
+  if (G.kind === 'daily' && !st.daily[G.date]) st.daily[G.date] = { t, e: G.err, h: G.hints, lv: G.lv };
+  if (G.kind !== 'race') delete st.cur[G.kind];
+  if (G.kind === 'chal') { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(true); drawGame(); const c = G.code; G = null; race.code = c; toast('完成！'); go('race'); return; }
+  save(true); drawGame();
+  if (G.kind === 'race') { raceDone(t); return; }
+  const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0, dif = avg - t, n = streak(), lv = G.lv, day = G.kind === 'daily';
+  openDlg(`${dogSit()}<h2>解完了，用了 ${clock(t)}</h2><p>${G.err ? `填錯 ${G.err} 次` : '一次都沒填錯'}，${G.hints ? `看了 ${G.hints} 次提示` : '沒有用提示'}。${avg ? (Math.abs(dif) < 1000 ? `和你平常的${LV[lv]}題一樣快。` : `比你平常的${LV[lv]}題${dif > 0 ? '快' : '慢'} ${clock(Math.abs(dif))}。`) : ''}${day ? `連續 ${n} 天了。` : ''}</p>${KEYOF[who()] ? `<p class="quote" style="font-size:18px">「${TK.HOME.done[KEYOF[who()]]}」</p>` : ''}<p class="mute">這題用到：${used.map(u => S.TECH[u].name).join('、')}</p><div class="row"><button class="btn" data-a="more">再解一題${LV[lv]}</button><button class="btn alt" data-a="home">回首頁</button></div>`, { more: () => openGame(newGame('free', lv, 'free:' + Math.random())), home: () => go('home') });
+}
+function quitGame() {
+  const rc = G.kind === 'race';
+  openDlg(`<h2>要退出這一局嗎？</h2><p>${rc && race.bot ? '退出後會直接公布答案，這一局算沒完成。' : rc ? '其他人會看到你退出了。你還會留在房間裡，等這一局結束就能看答案。' : '退出後會公布答案，這個挑戰就不能再計成績。'}</p><div class="row"><button class="btn" data-a="y">${rc ? '退出' : '退出並看答案'}</button><button class="btn alt" data-a="n">繼續解</button></div>`, { y: () => { if (rc) race.rm?.presence({ s: 'quit' }); else { (st.gave = st.gave || {})[G.code] = 1; delete st.cur.chal; save(); race.code = G.code; } G = null; go('race'); }, n: () => { } });
+}
+
+/* ---------- 課程 ---------- */
+const LES = {
+  fh: { idea: '一列、一行或一宮只剩一個空格時，缺的那個數字就是答案。', how: ['先看哪一列、哪一行、哪一宮最滿。', '從 1 數到 9，看缺誰。', '填完以後，旁邊常常又會多出一個最後一格。'] },
+  hb: { idea: '用宮外面的同一個數字，把宮裡的空格一個個擋掉，最後只剩一格能放。', how: ['挑一個在盤面上已經出現很多次的數字。', '找還沒有這個數字的宮，把它擋到的列和行劃掉。', '宮裡只剩一個空格沒被擋到，就填進去。'] },
+  hl: { idea: '和宮摒除一樣的想法，改成看一整列或一整行。', how: ['宮摒除都找不到時，再換這一招。', '先挑空格比較少的列或行。', '一格一格問：這格所在的另一條線和宮，有沒有這個數字？'] },
+  ns: { idea: '一格的同列、同行、同宮合起來已經出現八個數字，就只剩一個能填。', how: ['找列、行、宮都很滿的交叉格。', '從 1 數到 9，把看得到的數字劃掉。', '只剩一個沒劃掉，就是答案。'] },
+  pt: { idea: '一個數字在宮裡只能待在同一條線上，那條線的其他地方就不會有它。', how: ['從這一課開始，要先把候選數寫成筆記。', '看宮裡的某個數字，是不是剛好排在同一列或同一行。', '反過來也成立：一條線上的數字全擠在同一宮，那一宮的其他格子就沒有它。'] },
+  np: { idea: '同一區有兩格都只剩一樣的兩個數字，這兩個數字就被它們包走了。', how: ['找只剩兩個候選數的格子。', '在同列、同行或同宮裡找另一格，候選數要完全一樣。', '把這兩個數字從同一區的其他格子刪掉。'] },
+  hp: { idea: '兩個數字在同一區都只能放在同樣的兩格，這兩格就放不進別的數字。', how: ['這次不看格子，改看數字：每個數字還有幾個位置？', '找到兩個數字，位置剛好是同樣的兩格。', '這兩格只留下這兩個數字，其他候選數刪掉。'] },
+  nt: { idea: '同一區有三格，候選數合起來只有三個數字，這三個數字就被它們包走了。', how: ['找候選數只有兩、三個的格子。', '不用每格都有三個數字，像 12、23、13 也算。', '把這三個數字從同一區的其他格子刪掉。'] },
+  xw: { idea: '兩條平行線上，同一個數字都只剩兩個位置，而且互相對齊，就會形成長方形。', how: ['一次只看一個數字。', '找兩列（或兩行），這個數字都剛好只剩兩個位置。', '位置對齊成長方形時，另外那兩條線的其他格子就可以刪掉它。'] },
+  sk: { idea: '和 X-Wing 很像，但只有一端對齊。沒對齊的那兩格，至少有一格是答案。', how: ['找兩條平行線，同一個數字都只剩兩個位置。', '其中一端對齊，另一端沒有對齊。', '同時看得到沒對齊那兩格的位置，就可以刪掉這個數字。'] },
+  xy: { idea: '三個都只剩兩個候選數的格子串在一起，不管中心填什麼，兩翼都會有一格是同一個數字。', how: ['先找中心：只有兩個候選數，例如 A 和 B。', '再找看得到中心的兩翼：一格是 A 和 C，一格是 B 和 C。', '同時看得到兩翼的格子，就可以刪掉 C。'] },
+  sf: { idea: 'X-Wing 的三條線版本：三條線上的同一個數字，全部落在同樣的三條線裡。', how: ['一次只看一個數字。', '找三列（或三行），這個數字都只剩兩、三個位置。', '這些位置合起來只佔三行（或三列）時，那三條線的其他格子就可以刪掉它。'] }
+};
+const LG = { 1: '剛開始', 2: '基本功', 3: '開始寫筆記', 4: '找出組合', 5: '高階技巧' };
+function vLearn() {
+  const t = location.hash.split('-')[1]; if (t && LES[t]) { vLesson(t); return; }
+  const nl = nextLesson();
+  main.innerHTML = `<div class="wrap page"><div class="stack"><h1>十二種技巧，從簡單到難</h1><p>每課先看示範，再練六題。想跳著學也可以。</p></div><div class="map">${[1, 2, 3, 4, 5].map(l => `<section><div><h2>${LG[l]}</h2>${(([k, x]) => `<p class="lq">${A.head(TK.WHO[k])}<span>${x}</span></p>`)(turn(TK.LEVEL[l]))}</div><div class="les">${S.ORDER.filter(x => S.TECH[x].lv === l).map(x => `<a class="lv ${x === nl ? 'nextup' : ''}" href="#learn-${x}"><b>${S.TECH[x].name}</b><span class="r">${paws(les(x).paw)}</span><span class="mute" style="grid-column:1/-1">${LES[x].idea}</span></a>`).join('')}</div></section>`).join('')}</div></div>`;
+}
+let Q = null;
+function vLesson(t) {
+  let P = position(t), s = P.steps[0], stage = 0, board;
+  const T = S.TECH[t];
+  const frame = () => {
+    main.innerHTML = `<div class="wrap"><div class="play"><div><div class="st"><h2>${T.name}</h2><span class="mute">${T.en}</span></div><div id="bd"></div></div><div class="side"><div class="card stack"><p>${LES[t].idea}</p><ol>${LES[t].how.map(h => `<li>${h}</li>`).join('')}</ol></div><div class="bub" id="bub"></div><div class="row"><button class="btn" data-a="drill">開始練習</button><button class="btn alt" data-a="again">換一個例子</button></div></div></div></div>`;
+    board = new Board($('#bd'), null, T.name + '示範'); draw();
+  };
+  const draw = () => {
+    const e = S.explain(s, P.g, P.c), pa = stepPaint(s, Math.min(stage, 2), P.g, P.c), v = P.g.slice(), n = isPlace(t) ? null : P.c.slice();
+    if (stage === 3) { if (s.place) v[s.place[0]] = s.place[1]; else s.elim.forEach(([i, d]) => n[i] &= ~S.bit(d)); }
+    board.draw({ v, p: P.g, n, cls: pa.cls, nc: stage === 3 ? (i, d) => pa.nc(i, d) === 'h' ? 'h' : '' : pa.nc });
+    $('#bub').innerHTML = `${dogHead(stage === 3 ? 'happy' : stage ? 'ok' : 'think')}<div class="tx"><p>${['這個盤面上就有一個。想先自己找找看嗎？', e.area, e.why, e.act + (s.place ? '完成。' : '盤面又往前推進了一步。')][stage]}</p>${stage < 3 ? `<div class="row"><button class="btn sm" data-a="st">${['看示範', '為什麼？', '然後呢？'][stage]}</button></div>` : ''}</div>`;
+  };
+  on({ st: () => { stage++; draw(); }, again: () => { P = position(t); s = P.steps[0]; stage = 0; draw(); }, drill: () => drill(t) });
+  frame();
+}
+const ckey = a => a.slice().sort((x, y) => x - y).join();
+function drill(t) {
+  const N = 6, res = []; let k = 0, board; const T = S.TECH[t], place = isPlace(t), byNum = t === 'fh' || t === 'ns', fishy = ['xw', 'sk', 'sf', 'pt'].includes(t);
+  const ask = () => {
+    const P = position(t), s = pick(P.steps);
+    Q = { P, s, guided: k < 3, phase: 0, picks: new Set(), miss: false, done: false, sel: byNum && k < 3 ? s.cells[0] : -1, note: '' }; draw();
+  };
+  const prompt = () => {
+    const { s, guided } = Q, d = s.digits[0];
+    if (Q.phase === 1) return t === 'np' || t === 'nt' ? `找對了。哪些格子的 ${S.list(Q.hit.digits)} 可以刪掉？點出所有受影響的格子。` : `找對了。哪些格子的 ${Q.hit.digits[0]} 可以刪掉？點出所有受影響的格子。`;
+    switch (t) {
+      case 'fh': return guided ? `${S.uname(s.units[0])}只剩這一格，缺的是哪個數字？` : '盤面上有一列、一行或一宮只剩一個空格。找到它，填上數字。';
+      case 'ns': return guided ? '橘色這一格只剩一個數字能填，是哪一個？' : '盤面上有一格只剩一個數字能填。找到它，填上數字。';
+      case 'hb': case 'hl': return guided ? `${d} 在${S.uname(s.units[0])}只能放在哪一格？` : `${d} 在某${t === 'hb' ? '個宮' : '一列或某一行'}裡只剩一個位置。點出那一格。`;
+      case 'pt': return guided ? `${S.uname(s.units[0])}裡，哪幾格的 ${d} 剛好排在同一區？` : `找出 ${d} 的區塊：同一宮裡，${d} 只排在同一條線上的那幾格（或反過來）。`;
+      case 'np': return guided ? `在${S.uname(s.units[0])}找出數對的兩格。` : '找出盤面上的一組數對。';
+      case 'hp': return guided ? `在${S.uname(s.units[0])}找出 ${S.list(s.digits)} 的隱性數對。` : `找出 ${S.list(s.digits)} 形成隱性數對的那兩格。`;
+      case 'nt': return guided ? `在${S.uname(s.units[0])}找出三數組的三格。` : '找出盤面上的一組三數組。';
+      case 'xw': case 'sk': return guided ? `在${S.list(s.units.map(S.uname))}，點出 ${d} 的${t === 'xw' ? 'X-Wing' : '摩天樓'}四格。` : `點出 ${d} 的${t === 'xw' ? ' X-Wing' : '摩天樓'}四格。`;
+      case 'sf': return guided ? `在${S.list(s.units.map(S.uname))}，點出 ${d} 的所有位置。` : `找出 ${d} 的劍魚，點出三條線上的所有位置。`;
+      case 'xy': return guided ? `中心是橘色這一格。把中心和兩翼都點出來，共三格。` : `找出刪除 ${d} 的 XY-Wing，點出中心和兩翼，共三格。`;
+    }
+  };
+  const frame = () => {
+    main.innerHTML = `<div class="wrap"><div class="play drill"><div><div class="st"><h2>${T.name}</h2><span class="dots" id="dots" style="margin-left:auto"></span></div><div id="bd"></div></div><div class="side"><div class="bub" id="bub"></div>${byNum ? padHTML() : ''}<div class="row" id="acts"></div></div></div></div>`;
+    if (byNum) $$('.pad small', main).forEach(x => x.remove());
+    board = new Board($('#bd'), tap, T.name + '練習');
+  };
+  const draw = () => {
+    const { P, s, guided, picks, done, phase } = Q, d = s.digits[0], show = done || Q.peek, hs = Q.hit || s, pa = show ? stepPaint(hs, 2, P.g, P.c) : null, U = new Set(guided ? s.units.flatMap(u => S.UNITS[u]) : []), v = P.g.slice();
+    if (done && s.place) v[hs.place[0]] = hs.place[1];
+    board.draw({
+      v, p: P.g, n: place ? null : P.c, cls: i => pa ? pa.cls(i) : picks.has(i) ? 'pk' : phase && Q.hit.cells.includes(i) ? 'hp' : i === Q.sel || (t === 'xy' && guided && !phase && i === s.cells[0]) ? 'sl' : (t === 'hb' || t === 'hl') && P.g[i] === d ? 'sm' : t !== 'ns' && U.has(i) ? 'hu' : '',
+      nc: pa ? pa.nc : (i, x) => fishy && x === d ? 'h' : phase && Q.hit.digits.includes(x) ? 'h' : ''
+    });
+    const e = S.explain(hs, P.g, P.c);
+    $('#dots').innerHTML = [...Array(N).keys()].map(i => `<i class="${res[i] === undefined ? '' : res[i] ? 'ok' : 'no'}"></i>`).join('');
+    $('#bub').innerHTML = `${dogHead(done ? 'happy' : Q.note ? 'think' : 'ok')}<div class="tx"><p>${done ? (Q.miss ? '' : '答對了！') + e.why + (place ? '' : e.act) : Q.peek ? e.why + e.act : prompt()}</p>${Q.note && !done ? `<p style="color:var(--bad)">${Q.note}</p>` : ''}</div>`;
+    $('#acts').innerHTML = done || Q.peek ? `<button class="btn" data-a="next">${k + 1 < N ? '下一題' : '看結果'}</button>` : `${place ? '' : `<button class="btn" data-a="ok" ${picks.size ? '' : 'disabled'}>確認（已點 ${picks.size} 格）</button>`}<button class="btn alt" data-a="peek">看講解</button>`;
+  };
+  const right = s => { Q.hit = s; Q.done = true; Q.note = ''; res[k] = !Q.miss; draw(); };
+  const wrong = m => { Q.miss = true; Q.note = m; draw(); };
+  const tap = i => {
+    if (Q.done || Q.peek) return;
+    if (byNum) { if (!Q.guided && !Q.P.g[i]) { Q.sel = i; Q.note = ''; draw(); } return; }
+    if (Q.P.g[i]) return;
+    if (place) { const d = Q.s.digits[0], s = Q.P.steps.find(x => x.place[0] === i && x.place[1] === d); if (s) right(s); else wrong(Q.P.sol[i] === d ? `位置對，但現在還不能只用${T.name}確定。再找一格。` : `這一格不行。看看同列、同行、同宮有沒有 ${d}，或還有沒有別的空格也能放。`); return; }
+    Q.picks.has(i) ? Q.picks.delete(i) : Q.picks.add(i); Q.note = ''; draw();
+  };
+  const num = d => { if (Q.done || Q.peek || !byNum) return; if (Q.sel < 0) { Q.note = '先點一個空格。'; draw(); return; } const s = Q.P.steps.find(x => x.place[0] === Q.sel && x.place[1] === d); if (s) right(s); else wrong(Q.P.steps.some(x => x.place[0] === Q.sel) ? `不是 ${d}，再數一次。` : '這一格還沒辦法確定，換一格看看。'); };
+  const ok = () => {
+    const key = ckey([...Q.picks]);
+    if (!Q.phase) {
+      const same = Q.P.steps.filter(x => ckey(x.cells) === key && (!fishy && t !== 'xy' && t !== 'hp' || ckey(x.digits) === ckey(Q.s.digits)));
+      if (!same.length) { const want = Q.s.cells.length, n = Q.picks.size; wrong(n < want && [...Q.picks].every(i => Q.s.cells.includes(i)) ? `方向對了，還差 ${want - n} 格。` : '這幾格還不成立，再看一次候選數。'); return; }
+      const el = new Map(same.flatMap(x => x.elim).map(e => [e.join(), e])); Q.hit = { ...same[0], elim: [...el.values()], units: [...new Set(same.flatMap(x => x.units))], covers: [...new Set(same.flatMap(x => x.covers || []))] };
+      if (t === 'hp') { right(Q.hit); return; } Q.phase = 1; Q.picks = new Set(); Q.note = ''; draw(); return;
+    }
+    const want = [...new Set(Q.hit.elim.map(e => e[0]))], extra = [...Q.picks].filter(i => !want.includes(i)).length, lack = want.filter(i => !Q.picks.has(i)).length;
+    if (!extra && !lack) right(Q.hit); else wrong(extra ? `有 ${extra} 格不受影響，再檢查一次。` : `還有 ${lack} 格也可以刪。`);
+  };
+  const nextQ = () => { const l = les(t); if (res[k]) l.ok++; else { l.miss++; res[k] = false; } save(true); k++; if (k < N) { ask(); return; } const bad = res.filter(x => !x).length, p = bad === 0 ? 3 : bad <= 2 ? 2 : 1; l.paw = Math.max(l.paw, p); save(true); const nt = S.ORDER[S.ORDER.indexOf(t) + 1]; openDlg(`${dogSit(p > 1 ? 'happy' : 'ok')}<h2>六題答對 ${N - bad} 題</h2>${paws(p)}<p>${p === 3 ? '全部一次就對，這招已經是你的了。' : p === 2 ? '差不多抓到訣竅了，再練一輪就能拿滿腳印。' : '先回去看一次示範，慢慢來。'}</p><div class="row">${p > 1 && nt ? `<button class="btn" data-a="n">下一課：${S.TECH[nt].name}</button>` : '<button class="btn" data-a="b">再看示範</button>'}<button class="btn alt" data-a="r">再練六題</button><button class="btn alt" data-a="m">課程列表</button></div>`, { n: () => go('learn-' + nt), b: () => go('learn-' + t), r: () => drill(t), m: () => go('learn') }); };
+  frame(); on({ d: b => num(+b.dataset.d), ok, peek: () => { Q.miss = true; Q.peek = true; res[k] = false; draw(); }, next: nextQ }); keyNum = num; ask();
+}
+let keyNum = null;
+
+/* ---------- 60 秒快眼 ---------- */
+let spT = 0;
+function vSprint() {
+  const log = st.sprint.log.slice(-8), mx = Math.max(1, ...log.map(x => x.n));
+  main.innerHTML = `<div class="wrap page"><div class="two"><div class="stack"><h1>60 秒快眼</h1><p>亮起來的區域裡，指定的數字只剩一個位置。找到就點下去，馬上換下一題。點錯扣 2 秒。</p><div class="row"><button class="btn" data-a="go">開始 60 秒</button></div></div><div class="card stack"><h2>${st.sprint.best ? `最佳 ${st.sprint.best} 題` : '還沒有紀錄'}</h2>${log.length ? log.slice().reverse().map(x => { const d = new Date(x.ts); return `<div class="bar" style="--w:${Math.round(x.n / mx * 100)}%"><span>${d.getMonth() + 1}/${d.getDate()}</span><i></i><span>${+x.n} 題</span></div>`; }).join('') : '<p>玩完一次，這裡會記下你每次找對幾題。</p>'}</div></div></div>`;
+  on({ go: runSprint });
+}
+function runSprint() {
+  let end = Date.now() + 60000, n = 0, bad = 0, q, flash = -1, over = false;
+  main.innerHTML = `<div class="wrap"><div class="play"><div><div class="st"><h2 id="sq"></h2><span class="tm" id="tm" role="timer"></span></div><div id="bd"></div></div><div class="side"><div class="bub" id="bub"></div><div class="row"><button class="btn alt" data-a="stop">結束</button></div></div></div></div>`;
+  const b = new Board($('#bd'), i => {
+    if (over || q.P.g[i]) return; if (i === q.s.place[0]) { n++; flash = -1; ask(); } else { bad++; end -= 2000; flash = i; draw(); }
+  }, '快眼盤面');
+  const ask = () => { const P = position(Math.random() < .7 ? 'hb' : 'hl'), s = pick(P.steps); q = { P, s, U: new Set(S.UNITS[s.units[0]]) }; draw(); };
+  const draw = () => { $('#sq').textContent = `${q.s.digits[0]} 在${S.uname(q.s.units[0])}的哪裡？`; b.draw({ v: q.P.g, p: q.P.g, cls: i => i === flash ? 'hb' : q.U.has(i) ? 'sm' : '' }); $('#bub').innerHTML = `${dogHead(flash >= 0 ? 'think' : n ? 'happy' : 'ok')}<div class="tx"><p style="font-size:30px;line-height:1.2">${n} 題</p>${bad ? `<p class="mute">點錯 ${bad} 次</p>` : ''}</div>`; };
+  const stop = () => { if (over) return; over = true; clearInterval(spT); const pb = n > st.sprint.best; st.sprint.best = Math.max(n, st.sprint.best); st.sprint.log.push({ ts: Date.now(), n, bad }); st.sprint.log = st.sprint.log.slice(-60); save(true); openDlg(`${dogSit(n ? 'happy' : 'ok')}<h2>找對 ${n} 題${pb ? '，新紀錄！' : ''}</h2><p>${bad ? `點錯 ${bad} 次。` : '沒有點錯。'}${pb ? '' : `你的最佳是 ${st.sprint.best} 題。`}</p><div class="row"><button class="btn" data-a="r">再一次</button><button class="btn alt" data-a="b">看紀錄</button></div>`, { r: runSprint, b: vSprint }); };
+  clearInterval(spT); spT = setInterval(() => { const e = $('#tm'); if (!e || route() !== 'sprint') { clearInterval(spT); return; } const l = end - Date.now(); e.textContent = `${Math.max(0, Math.ceil(l / 1000))} 秒`; if (l <= 0) stop(); }, 100);
+  on({ stop }); ask();
+}
+
+/* ---------- 比賽 ---------- */
+const race = { code: '', rm: null, round: 0, wait: false, joined: 0, state: 'off', last: {}, me: {}, lv: 2 };
+const OPEN = !!window.NET, MAX = 4; // OPEN：獨立網站版，不用登入就能連線
+const linkOf = c => location.href.split('#')[0] + '#race-' + c;
+let room, roomP = null;
+const getRoom = () => roomP || (roomP = (async () => { try { room = OPEN ? window.NET : window.claude?.use ? await claude.use('room') : null; } catch (e) { room = null; } return room; })());
+function addRes(code, r) { const a = st.chal[code] || (st.chal[code] = []); const i = a.findIndex(x => r.me ? x.me : !x.me && x.n === r.n); if (i < 0) a.push(r); else if (!r.me) a[i] = r; const ks = Object.keys(st.chal); if (ks.length > 40) delete st.chal[ks[0]]; }
+const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const unb = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+const resCode = (code, r) => { const b = b64(JSON.stringify([code, r.n, r.t, r.e, 0, r.v || 1, r.a || 0])); return 'XH' + b + '.' + S.hash(b).toString(36); };
+function readRes(txt) { const out = []; for (const m of String(txt).matchAll(/XH([\w-]+)\.([0-9a-z]+)/g)) try { if (S.hash(m[1]).toString(36) !== m[2]) continue; const [code, n, t, e, , v, a] = JSON.parse(unb(m[1])); if (cleanCode(code) && t > 0 && t < 864e5 && e >= 0) out.push({ code, r: { n: String(n).slice(0, 12), t: +t, e: Math.floor(+e), a: A.CH[a] ? a : 0, v: v === 2 ? 2 : 1 } }); } catch (x) { } return out; }
+const back = p => p.e ? `（${p.v === 1 || p.v === undefined ? '填錯' : '退回'} ${+p.e} 次）` : ''; // 舊成績記的是填錯次數
+
+/* ---------- 電腦對手：程式照邏輯一步步解題，難的步驟想比較久。介面和真人房間相同，所以賽道、結果、答案都共用 ---------- */
+const BOTK = ['悠閒', '普通', '厲害'], BOTX = [1.35, 1, .72], BOTE = [.35, .2, .08], BOTT = [0, 5, 8, 13, 20, 28];
+/* 這個難度平常要花多久：解過三題以上就參考你自己的中位數，不然用預設值 */
+function usualTime(lv) {
+  const d = BOTT[lv] * 60000, a = Object.values(st.games).filter(g => g.lv === lv).map(g => g.t).sort((x, y) => x - y);
+  return a.length < 3 ? d : Math.min(d * 2, Math.max(d * .35, a[a.length >> 1]));
+}
+function botPlan(lv, seed, k) {
+  const z = makePuzzle(lv, seed), g = z.p.slice(), c = S.candidates(g), W = { fh: 1, hb: 1.3, hl: 1.8, ns: 2.2 }, at = []; let sum = 0;
+  for (;;) { const s = S.next(g, c); if (!s) break; sum += (W[s.t] || 4 + S.TECH[s.t].lv) * (.5 + Math.random() * 1.1); if (s.place) at.push(sum); S.apply(g, c, s); }
+  const T = usualTime(lv) * BOTX[k] * (.88 + Math.random() * .24), miss = Math.random() < BOTE[k];
+  // 一半照邏輯難度、一半平均前進：會卡一下，但不會停著不動
+  return { at: at.map((x, i) => (x / sum + (i + 1) / at.length) / 2 * T), end: T + (miss ? 15000 + Math.random() * 25000 : 1500), e: miss ? 1 : 0 };
+}
+function botRoom(n, k) {
+  const me = {}, hs = []; let tm = 0, t0 = 0;
+  const bots = S.shuffle(A.CH.map((_, i) => i).filter(i => i !== who()), Math.random).slice(0, n).map(i => ({ id: 'bot' + i, p: { n: CHN[i], a: i, s: 'ready', pr: 0, e: 0, t: 0, r: 0, go: 0 } }));
+  const fire = () => hs.forEach(h => h()), stop = () => { clearInterval(tm); tm = 0; };
+  const step = skip => {
+    const t = Date.now() - t0; let chg = false;
+    for (const b of bots) if (b.p.s === 'play') {
+      const pl = b.plan, pr = Math.max(0, Math.floor(pl.at.filter(x => x <= t).length / pl.at.length * 100));
+      if (skip || t >= pl.end) { Object.assign(b.p, { s: 'done', pr: 100, e: pl.e, t: pl.end + pl.e * PEN }); chg = true; } else if (pr !== b.p.pr) { b.p.pr = pr; chg = true; }
+    }
+    if (bots.every(b => b.p.s !== 'play')) stop(); if (chg) fire();
+  };
+  return {
+    peers: () => [{ peer: 'me', presence: me, kind: 'viewer', sameTab: true }, ...bots.map(b => ({ peer: b.id, presence: b.p, kind: 'bot', sameTab: false }))],
+    onPeers: h => hs.push(h), leave: async () => stop(),
+    presence: async q => {
+      Object.assign(me, q);
+      if (q.go) { t0 = Date.now() + 3000; for (const b of bots) { b.plan = botPlan(codeLv(race.code), race.code + ':' + q.go, k); Object.assign(b.p, { s: 'play', r: q.go, pr: 0, e: 0, t: 0 }); } stop(); tm = setInterval(step, 400); fire(); }
+      else if (q.s === 'done' || q.s === 'quit') setTimeout(step, 0, true); // 你結束後不用等，直接算出電腦的成績
+    }
+  };
+}
+function startBots() {
+  const b = st.bot; Object.assign(race, { code: newCode(race.lv), rm: botRoom(b.n, b.k), bot: true, round: 0, wait: false, state: 'on', last: {}, nw: 0, joined: 0 });
+  race.rm.presence({ n: st.name || '我', a: who(), s: 'ready', pr: 0, e: 0, t: 0, r: 0 }); race.rm.onPeers(peersChanged); startCount(1);
+}
+
+function vRace() { if (race.rm) { vRoom(); return; } if (race.code) { vChal(race.code); return; }
+  const hc = cleanCode(location.hash.split('-')[1] || '');
+  main.innerHTML = `<div class="wrap page"><div class="stack"><h1>${hc ? `加入挑戰 ${hc}` : '一起解同一題'}</h1><p>${hc ? `難度是${LV[codeLv(hc)]}。填好名字就可以加入。` : '和朋友最多四個人同時開賽，沒人在線上就找電腦比。'}比賽沒有提示，也不會告訴你哪裡填錯。填滿後交卷，有錯一次加 10 秒，最後比總時間。</p></div><div class="two">
+  <div class="card stack"><label class="f" for="nm">你的名字<input type="text" id="nm" maxlength="12" autocomplete="nickname" placeholder="比賽時大家會看到"></label><div class="stack" style="gap:6px"><span>你的角色</span>${whoBtns(who(), i => dogRun(i))}</div></div>
+  <div class="stack">${hc ? '' : `<div class="card stack"><h2>和電腦對戰</h2><div class="opt"><span>題目</span><div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="lv" data-l="${l}" aria-pressed="${l === race.lv}">${LV[l]}</button>`).join('')}</div><span>對手</span><div class="seg">${[1, 2, 3].map(n => `<button data-a="bn" data-n="${n}" aria-pressed="${n === st.bot.n}">${n} 位</button>`).join('')}</div><span>程度</span><div class="seg">${BOTK.map((x, k) => `<button data-a="bk" data-n="${k}" aria-pressed="${k === st.bot.k}">${x}</button>`).join('')}</div></div><p class="mute">電腦會參考你平常的解題速度，「普通」和你差不多快。</p><div class="row"><button class="btn" data-a="bot">開始對戰</button></div></div>
+  <div class="card stack"><h2>和朋友比</h2><div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="lv" data-l="${l}" aria-pressed="${l === race.lv}">${LV[l]}</button>`).join('')}</div><div class="row"><button class="btn" data-a="new">開房間</button></div></div>`}
+  <div class="card stack"><h2>用挑戰碼加入</h2><label class="f" for="cd">朋友給你的 5 碼<input type="text" class="code" id="cd" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="row"><button class="btn" data-a="join">加入</button></div></div></div></div>
+  ${Object.keys(st.chal).length ? `<div class="stack"><h2>玩過的挑戰</h2><div class="row">${Object.keys(st.chal).slice(-8).reverse().map(c => `<button class="btn alt sm" data-a="old" data-c="${esc(c)}">${esc(c)}，${LV[codeLv(c)]}</button>`).join('')}</div></div>` : ''}</div>`;
+  const nm = $('#nm'); nm.value = st.name; if (hc) $('#cd').value = hc; nm.oninput = () => { st.name = nm.value.trim().slice(0, 12); save(); };
+  const need = () => { if (st.name) return true; nm.focus(); toast('先填一個名字，朋友才認得出你'); return false; };
+  const join = () => { const c = cleanCode($('#cd').value); if (!c) { toast('挑戰碼是 5 個英文字母或數字，再核對一次'); $('#cd').focus(); return; } if (need()) enter(c); };
+  $('#cd').onkeydown = e => { if (e.key === 'Enter') join(); }; nm.onkeydown = e => { if (hc && e.key === 'Enter') join(); };
+  on({ who: b => { st.who = +b.dataset.w; save(); $$('[data-a=who]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.w === st.who)); }, lv: b => { race.lv = +b.dataset.l; $$('[data-a=lv]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === race.lv)); }, bn: b => { st.bot.n = +b.dataset.n; save(); $$('[data-a=bn]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.n)); }, bk: b => { st.bot.k = +b.dataset.n; save(); $$('[data-a=bk]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.k)); }, bot: startBots, new: () => need() && enter(newCode(race.lv)), join, old: b => { race.code = b.dataset.c; race.state = 'off'; render(); } });
+  getRoom();
+}
+async function enter(code) {
+  Object.assign(race, { code, rm: null, bot: false, round: 0, wait: false, state: 'wait', last: {} }); render();
+  const r = await getRoom(); if (race.code !== code) return;
+  if (!r) { race.state = 'none'; if (route() === 'race' && !race.rm) render(); return; }
+  try {
+    const rm = await r.join('xh-' + code.toLowerCase()); if (race.code !== code) { rm.leave(); return; }
+    race.rm = rm; race.state = 'on'; race.joined = Date.now();
+    race.nw = 1; rm.presence({ n: st.name, a: who(), s: 'lobby', pr: 0, e: 0, t: 0, r: 0, go: 0, nw: 1, j: race.joined, sn: knows(code) }); rm.onPeers(peersChanged, () => lost(code)); render(); setTimeout(settle, 1500, rm); setTimeout(settle, 4100, rm);
+  } catch (e) { race.state = e && (e.code === 'limit_reached' || e.code === 'upstream_error') ? 'fail' : 'none'; if (race.code === code && route() === 'race') render(); }
+}
+/* 第 1 局和挑戰碼是同一題：有人解過或看過答案，就從第 2 局的新題目開始 */
+const knows = c => (st.chal[c] || []).some(x => x.me) || st.gave?.[c] || st.cur.chal?.code === c ? 1 : 0;
+/* 一間最多四人：剛進來的人自己算順位，排在第四名之後就退出，不影響已經在裡面的人 */
+function settle(rm) {
+  if (!race.rm || race.rm !== rm || !race.nw) return;
+  const a = runners().filter(p => !p.off).sort((x, y) => x.nw - y.nw || x.j - y.j || (x.id < y.id ? -1 : 1));
+  if (a.findIndex(p => p.me) >= MAX) { rm.leave(); Object.assign(race, { rm: null, state: 'full', last: {} }); if (route() === 'race') render(); return; }
+  if (Date.now() - race.joined > 4000) { race.nw = 0; rm.presence({ nw: 0 }); }
+}
+function lost(code) { if (race.code !== code) return; race.rm = null; race.state = 'fail'; toast('和房間的連線斷了'); if (route() === 'race') render(); }
+function leaveRoom() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); G = G && G.kind === 'race' ? null : G; go('race'); }
+const num = (x, a, b) => Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : a;
+function runners() {
+  const now = {};
+  for (const p of race.rm ? race.rm.peers() : []) if (p.kind !== 'agent') { const q = p.presence || {}; now[p.peer] = { id: p.peer, n: typeof q.n === 'string' && q.n.trim() ? q.n.trim().slice(0, 12) : '剛加入的人', a: Math.floor(num(q.a, 0, A.CH.length - 1)), s: String(q.s || ''), pr: num(q.pr, 0, 100), e: Math.floor(num(q.e, 0, 999)), v: 2, t: num(q.t, 0, 864e5), r: num(q.r, 0, 1e6), go: Math.floor(num(q.go, 0, 1e6)), nw: q.nw ? 1 : 0, sn: q.sn ? 1 : 0, j: num(q.j, 0, 1e14), me: p.sameTab }; }
+  for (const [k, v] of Object.entries(race.last)) if (!now[k] && v.r === race.round && ['play', 'done'].includes(v.s)) now[k] = { ...v, off: true };
+  race.last = now; return Object.values(now);
+}
+const rank = a => a.slice().sort((x, y) => (y.s === 'done') - (x.s === 'done') || (x.s === 'done' ? x.t - y.t : y.pr - x.pr));
+let counting = 0;
+function peersChanged() {
+  if (!race.rm) return; if (race.nw && Date.now() - race.joined > 1500) { settle(race.rm); if (!race.rm) return; } const a = runners(), go1 = Math.max(0, ...a.filter(p => !p.me && !p.off).map(p => p.go));
+  if (go1 > race.round && go1 <= race.round + 1000) {
+    // 剛起跑的人進度是 0；已經跑到一半的局，晚到的人先旁觀
+    if (a.some(p => !p.me && p.go === go1 && p.s === 'play' && p.pr === 0) && Date.now() - race.joined > 1500) startCount(go1);
+    else { race.round = go1; race.wait = a.some(p => !p.me && p.s === 'play' && p.r === go1); }
+  }
+  if (route() === 'race') drawRoom(); else if (route() === 'game' && G?.kind === 'race') drawTrack();
+}
+function startCount(r) {
+  race.round = r; race.wait = false; const tok = ++counting; race.last = {}; if (dlg.open) dlg.close();
+  race.rm.presence({ go: r, r, s: 'play', pr: 0, e: 0, t: 0 });
+  const z = newGame('race', codeLv(race.code), race.code + ':' + r, { code: race.code, round: r });
+  let n = 3; const el = document.createElement('div'); el.className = 'count'; el.setAttribute('role', 'status'); document.body.append(el);
+  (function step() { if (tok !== counting) { el.remove(); return; } if (n) { el.innerHTML = `${dogHead(n === 1 ? 'happy' : 'ok')}<span>${n}</span>`; n--; setTimeout(step, 1000); } else { el.remove(); if (!race.rm) return; z.t0 = Date.now(); openGame(z); } })();
+}
+function raceProgress() { if (!G || G.kind !== 'race' || !race.rm) return; const tot = G.p.filter(x => !x).length, n = G.v.filter((x, i) => !G.p[i] && x).length; /* 只算填了幾格，不透露對錯 */ race.rm.presence({ pr: Math.round(n / tot * 100), e: G.err }); }
+function raceDone(t) { if (race.rm) race.rm.presence({ s: 'done', t, e: G.err, pr: 100, r: G.round }); if (G.round === 1 && !race.bot) { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(); } G = null; toast('到終點了！'); go('race'); }
+const lane = p => `<div class="lane ${p.off || p.s === 'quit' ? 'off' : ''}"><span class="nm"><span>${p.me ? '你' : esc(p.n)}</span></span><span class="pc">${p.off ? '離線' : p.s === 'quit' ? '退出' : p.s === 'done' ? clock(p.t) : p.pr === 100 ? '填滿了' : p.pr + '%'}</span>${dogRun(p.a, p.s === 'play' && !p.off).replace('<svg ', `<svg data-p="${p.pr}" `)}</div>`;
+function drawTrack(el = $('#trk')) {
+  if (!el) return; const a = runners().filter(p => p.r === race.round && ['play', 'done', 'quit'].includes(p.s)), key = a.map(p => p.id + p.s + !!p.off).join();
+  if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = `<div class="track">${a.map(lane).join('')}</div>`; }
+  $$('.lane', el).forEach((l, i) => { const p = a[i]; l.lastChild.style.left = `calc(var(--nw) + (100% - var(--nw) - var(--dw) - var(--pw)) * ${p.pr / 100})`; const d = document.createElement('div'); d.innerHTML = lane(p); const n = $('.pc', d).textContent; if ($('.pc', l).textContent !== n) $('.pc', l).textContent = n; });
+}
+function vRoom() {
+  if (race.bot) {
+    main.innerHTML = `<div class="wrap page"><div class="row"><h1>和電腦對戰</h1><span>${LV[codeLv(race.code)]}，對手${BOTK[st.bot.k]}</span></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div></div></div></div>`;
+    on({ leave: leaveRoom, back: () => openGame(G), start: () => startCount(race.round + 1) }); drawRoom(); return;
+  }
+  main.innerHTML = `<div class="wrap page"><div class="row"><h1>房間 ${race.code}</h1><span>${LV[codeLv(race.code)]}</span><button class="btn alt sm" data-a="leave" style="margin-left:auto">離開房間</button></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div><div class="card stack">${OPEN ? `<h2>找朋友進來</h2><p>把連結傳給朋友，打開、填名字就能加入，不用登入。也可以請他們輸入挑戰碼 <b style="font-weight:400;font-size:24px">${race.code}</b>。</p><p data-copy style="overflow-wrap:anywhere">${esc(linkOf(race.code))}</p><div class="row"><button class="btn" data-a="cl">複製連結</button></div><p class="mute">連線會經過公開的免費傳訊服務，名字請用暱稱。</p>` : `<h2>找朋友進來</h2><p>請朋友打開這個網站，到「比賽」輸入挑戰碼 <b style="font-weight:400;font-size:24px" data-copy>${race.code}</b>。</p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button><claude-share hidden><button class="btn alt sm">邀請朋友開啟網站</button></claude-share></div><p class="mute">要同時開賽，朋友必須是你邀請、並登入 Claude 的人。其他人可以用同一個碼自己計時，再交換成績碼。</p>`}</div><div id="trk"></div></div></div></div>`;
+  on({ leave: leaveRoom, back: () => openGame(G), cp: () => copy(race.code), cl: () => copy(linkOf(race.code)), ready: () => { const m = runners().find(p => p.me); race.rm.presence({ s: m && m.s === 'ready' ? 'lobby' : 'ready' }); drawRoom(); }, start: () => { const a = runners().filter(p => !p.off); startCount(Math.max(race.round, ...a.map(p => p.go), ...a.map(p => p.sn)) + 1); }, solo: () => vChal(race.code, true) });
+  drawRoom();
+}
+function drawRoom() {
+  const el = $('#rl'); if (!el || !race.rm) return; const all = runners(), here = all.filter(p => !p.off), me = here.find(p => p.me) || { s: 'lobby' }, playing = here.some(p => p.s === 'play' && p.r === race.round), fin = all.filter(p => p.r === race.round && race.round && ['play', 'done', 'quit'].includes(p.s)), ready = here.filter(p => p.s === 'ready').length, can = here.length > 1 && ready === here.length;
+  const ST = { lobby: '還沒準備', ready: '準備好了', play: '解題中', done: '跑完了', quit: '已退出' };
+  const board = G && G.kind === 'race' && !G.done ? '<button class="btn" data-a="back">回到盤面</button>' : '';
+  const html = `${fin.length ? `${!playing ? endLines(me.s === 'quit' ? 'quit' : !fin.some(p => p.me) ? 'watch' : rank(fin)[0].me ? 'win' : 'lose', race.code + race.round) : ''}<h2>${playing ? `第 ${race.round} 局進行中` : `第 ${race.round} 局結果`}</h2><ul class="who">${rank(fin).map((p, i) => `<li>${p.s === 'done' ? `<span style="font-size:24px;width:1.200em;text-align:center">${i + 1}</span>` : ''}${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me && !race.bot ? '（你）' : ''}</span><span class="r">${p.s === 'done' ? `${clock(p.t)}${back(p)}` : p.off ? '離線' : p.s === 'quit' ? '退出' : p.pr + '%'}</span></li>`).join('')}</ul>` : ''}
+  ${race.bot ? `<div class="row">${board || (playing ? '' : '<button class="btn" data-a="start">再來一局</button><button class="btn alt" data-a="leave">換對手或難度</button>')}</div>` : `<h2>${fin.length ? '下一局' : `房間裡有 ${here.length} 人，最多 ${MAX} 人`}</h2><ul class="who">${here.map(p => `<li>${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me ? '（你）' : ''}</span><span class="r">${playing || p.s === 'ready' ? ST[p.s] || '剛加入' : ST.lobby}</span></li>`).join('')}</ul>
+  ${race.wait && playing ? '<p>這一局已經開始了，先看大家跑，下一局一起。</p>' : here.length < 2 ? '<p>至少要兩個人才能同時開賽。等朋友的時候，可以先自己解這一題。</p>' : ''}
+  <div class="row">${board}${playing ? '' : `<button class="btn ${me.s === 'ready' ? 'alt' : ''}" data-a="ready">${me.s === 'ready' ? '取消準備' : fin.length ? '再來一局' : '準備好了'}</button>`}${can && !playing ? '<button class="btn" data-a="start">全員到齊，開始</button>' : ''}${here.length < 2 ? '<button class="btn alt" data-a="solo">自己先挑戰</button>' : ''}</div>${here.length > 1 && !can && !playing ? `<p class="mute">每個人都按「準備好了」，就可以開始。目前 ${ready}/${here.length}。</p>` : ''}`}`;
+  if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; }
+  showAns(!playing && fin.length ? race.code + ':' + race.round : '', `第 ${race.round} 局的答案`);
+  if (race.wait && playing) drawTrack(); else { const t = $('#trk'); if (t) { t.innerHTML = ''; delete t.dataset.k; } }
+}
+/* 答案等大家都完成或退出才公布 */
+function showAns(seed, title) {
+  const el = $('#ans'); if (!el || el.dataset.k === seed) return; el.dataset.k = seed; el.innerHTML = ''; if (!seed) return;
+  const z = makePuzzle(codeLv(seed), seed); el.innerHTML = `<div class="card stack"><h2>${title}</h2><div id="ab"></div></div>`; new Board($('#ab'), null, title).draw({ v: z.sol, p: z.p });
+}
+function vChal(code, solo) {
+  if (solo && race.rm) { race.rm.leave(); race.rm = null; race.state = 'off'; }
+  const a = (st.chal[code] || []).slice().sort((x, y) => x.t - y.t), mine = a.find(x => x.me), seen = mine || st.gave?.[code], cur = st.cur.chal && st.cur.chal.code === code ? st.cur.chal : null;
+  const share = mine && `我用 ${clock(mine.t)} 解完巴福柔數獨挑戰 ${code}（${LV[codeLv(code)]}）。${OPEN ? `打開 ${linkOf(code)} 來比比看` : '輸入同一個挑戰碼來比比看'}。成績碼：${resCode(code, mine)}`;
+  main.innerHTML = `<div class="wrap page"><div class="row"><h1>挑戰 ${code}</h1><span>${LV[codeLv(code)]}</span><button class="btn alt sm" data-a="back" style="margin-left:auto">回比賽</button></div>
+  ${race.state === 'wait' ? '<p role="status">正在連到房間…不想等的話，可以先自己解。</p>' : race.state === 'none' ? '<p>這裡沒辦法同時開賽，因為你還沒登入 Claude，或不是受邀的人。你可以自己計時解同一題，再和朋友交換成績碼。</p>' : race.state === 'full' ? `<p>這個房間已經有 ${MAX} 個人了。你可以自己計時解同一題，或回比賽開一間新的。</p>` : race.state === 'fail' ? `<p>連不上房間。再試一次，或先自己計時解同一題。${OPEN ? '公司或學校的網路有時會擋連線，可以改用手機網路試試。' : ''}</p>` : ''}
+  <div class="two"><div class="stack">${a.length ? `<ul class="who">${a.map((p, i) => `<li><span style="font-size:24px;width:1.200em;text-align:center">${i + 1}</span>${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me ? '（你）' : ''}</span><span class="r">${clock(p.t)}${back(p)}</span></li>`).join('')}</ul>` : `<div class="bub">${dogHead('ok')}<div class="tx"><p>按下開始就計時，中途不能暫停。沒有提示，也不會告訴你哪裡填錯。填滿後交卷，有錯一次加 10 秒。</p></div></div>`}
+  <div class="row"><button class="btn ${seen ? 'alt' : ''}" data-a="go">${cur ? '繼續挑戰' : seen ? '再解一次（不計成績）' : '開始挑戰'}</button><button class="btn alt" data-a="room">${race.state === 'fail' ? '再連一次房間' : '進房間同時開賽'}</button></div><div id="ans"></div></div>
+  <div class="card stack">${mine ? `<h2>傳給朋友</h2><p data-copy style="overflow-wrap:anywhere">${esc(share)}</p><div class="row"><button class="btn" data-a="cp">複製</button></div>` : `<h2>傳給朋友</h2><p>挑戰碼 <span data-copy style="font-size:26px">${code}</span></p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button></div>`}<label class="f" for="rc">貼上朋友的成績碼<textarea id="rc" rows="2"></textarea></label><div class="row"><button class="btn alt" data-a="add">加入排名</button></div></div></div></div>`;
+  if (seen && !cur) showAns(code + ':1', '答案');
+  on({ back: () => { race.code = ''; race.state = 'off'; go('race'); }, go: () => { if (cur) { openGame(cur); return; } if (seen) { openGame(newGame('free', codeLv(code), code + ':1')); return; } openGame(newGame('chal', codeLv(code), code + ':1', { code, t0: Date.now() })); }, room: () => { if (!st.name) { race.code = ''; render(); toast('先填一個名字，朋友才認得出你'); $('#nm').focus(); return; } if (race.state === 'none') roomP = null; enter(code); }, cp: () => copy(share || code), add: () => { const r = readRes($('#rc').value), ok = r.filter(x => x.code === code); if (!ok.length) { toast(r.length ? `這是挑戰 ${r[0].code} 的成績，不是這一題` : '讀不到成績碼，請把整段訊息貼上'); return; } ok.forEach(x => addRes(code, x.r)); save(); vChal(code); } });
+}
+
+/* ---------- 紀錄 ---------- */
+let calM = 0, sLv = 0;
+function vStats() {
+  const gs = Object.values(st.games).sort((a, b) => a.ts - b.ts), now = new Date(), m = new Date(now.getFullYear(), now.getMonth() + calM, 1), days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), today = ymd();
+  const lvs = [1, 2, 3, 4, 5].filter(l => gs.some(g => g.lv === l)); if (!lvs.includes(sLv)) sLv = lvs.length ? gs[gs.length - 1].lv : 0;
+  const lg = gs.filter(g => g.lv === sLv), rec = lg.slice(-10).reverse(), mx = Math.max(1, ...rec.map(g => g.t)), av = a => a.reduce((x, g) => x + g.t, 0) / a.length;
+  const tech = S.ORDER.map(t => ({ t, r: rate(t), n: les(t).ok + les(t).miss + les(t).hint })).filter(x => x.n), wk = weakest();
+  main.innerHTML = `<div class="wrap page"><h1>練習紀錄</h1><div class="figs"><div><b>${gs.length}</b>解完的題目</div><div><b>${streak()}</b>連續每日天數</div><div><b>${S.ORDER.reduce((a, t) => a + les(t).paw, 0)}/36</b>課程腳印</div><div><b>${st.sprint.best}</b>快眼最佳題數</div></div>
+  <div class="two"><div class="card stack"><div class="row" style="justify-content:space-between"><button class="btn alt sm" data-a="pm" aria-label="上個月">‹</button><h2>${m.getFullYear()} 年 ${m.getMonth() + 1} 月</h2><button class="btn alt sm" data-a="nm" aria-label="下個月" ${calM >= 0 ? 'disabled' : ''}>›</button></div><div class="cal">${[...'日一二三四五六'].map(d => `<span class="hd">${d}</span>`).join('')}${'<span></span>'.repeat(m.getDay())}${[...Array(days).keys()].map(k => { const d = `${m.getFullYear()}-${two(m.getMonth() + 1)}-${two(k + 1)}`, ok = st.daily[d]; return `<button data-a="day" data-d="${d}" class="${ok ? 'ok' : ''} ${d === today ? 'td' : ''}" ${d > today ? 'disabled' : ''} aria-label="${k + 1} 日${ok ? '，已完成 ' + clock(ok.t) : ''}">${k + 1}</button>`; }).join('')}</div><p class="mute">紅色是解完的每日一題。點過去的日期可以補解。</p></div>
+  <div class="card stack"><h2>解題時間</h2>${sLv ? `<div class="seg">${lvs.map(l => `<button data-a="sl" data-l="${l}" aria-pressed="${l === sLv}">${LV[l]}</button>`).join('')}</div><p>最快 ${clock(Math.min(...lg.map(g => g.t)))}，平均 ${clock(av(lg))}。${lg.length >= 6 ? (() => { const a = av(lg.slice(-3)), b = av(lg.slice(0, 3)); return Math.abs(a - b) < 1000 ? '' : `最近三題比最早三題平均${a < b ? '快' : '慢'}了 ${clock(Math.abs(a - b))}。`; })() : ''}</p><div>${rec.map(g => { const d = new Date(g.ts); return `<div class="bar" style="--w:${Math.max(3, Math.round(g.t / mx * 100))}%"><span>${d.getMonth() + 1}/${d.getDate()}</span><i></i><span>${clock(g.t)}${g.h ? `，提示 ${+g.h}` : ''}</span></div>`; }).join('')}</div>` : '<p>解完第一題後，這裡會列出你每次花的時間，看得到自己有沒有變快。</p><div class="row"><button class="btn" data-a="play">去解一題</button></div>'}</div></div>
+  <div class="card stack"><h2>${wk ? `最需要加強的是「${S.TECH[wk].name}」` : '各技巧的掌握程度'}</h2>${tech.length ? `<p class="mute">答對的練習，占練習和看提示次數的比例。累積三次以上才計算。</p><div>${tech.map(x => `<div class="bar ${x.r !== null && x.r < .6 ? 'low' : ''}" style="--w:${x.r === null ? 0 : Math.round(x.r * 100)}%"><span>${S.TECH[x.t].name}</span><i></i><span>${x.r === null ? '次數還少' : Math.round(x.r * 100) + '%'}</span></div>`).join('')}</div>${wk ? `<div class="row"><button class="btn" data-a="wk">練「${S.TECH[wk].name}」</button></div>` : ''}` : '<p>做過課程練習或用過提示後，這裡會告訴你哪一招最該再練。</p><div class="row"><button class="btn" data-a="learn">去上課</button></div>'}</div>
+  <p class="mute">${cloud ? '紀錄已存到你的帳號，換裝置登入也看得到。' : '紀錄存在這台裝置的瀏覽器裡，清除瀏覽資料就會消失。'}</p></div>`;
+  on({ pm: () => { calM--; vStats(); }, nm: () => { calM++; vStats(); }, day: b => { const d = b.dataset.d; if (st.daily[d]) toast(`${+d.slice(8)} 日用了 ${clock(st.daily[d].t)}，錯 ${st.daily[d].e} 次`); else startDaily(d); }, sl: b => { sLv = +b.dataset.l; vStats(); }, play: () => go('play'), learn: () => go('learn'), wk: () => go('learn-' + wk) });
+}
+
+/* ---------- 導覽與鍵盤 ---------- */
+const NAV = [['home', '首頁'], ['learn', '課程'], ['play', '解題'], ['race', '比賽'], ['stats', '紀錄']];
+$('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" data-k="${k}">${IC[k]}<span>${n}</span></a>`).join('');
+$('#brand').insertAdjacentHTML('afterbegin', A.head(0));
+function render() {
+  const r = route(), V = { home: vHome, learn: vLearn, play: vPlay, game: vGame, sprint: vSprint, race: vRace, stats: vStats }; keyNum = null; Q = null; clearInterval(spT); gb = null;
+  const k = r === 'game' ? (G && timed(G) ? 'race' : 'play') : r === 'sprint' ? 'play' : r; document.body.classList.toggle('ingame', r === 'game' && !!G); document.body.classList.toggle('racing', r === 'game' && !!G && timed(G)); $$('#nav a').forEach(a => a.dataset.k === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  (V[r] || vHome)();
+}
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
+addEventListener('keydown', e => {
+  if (dlg.open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox' || e.altKey) return;
+  const d = /^(Digit|Numpad)[1-9]$/.test(e.code) ? +e.code.slice(-1) : 0;
+  if (keyNum && d) { keyNum(d); return; }
+  if (route() !== 'game' || !G || paused || G.done) return;
+  const z = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && z === 'z') { e.preventDefault(); e.shiftKey ? travel('fut', 'hist') : travel('hist', 'fut'); return; } if (e.ctrlKey || e.metaKey) return;
+  const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (mv) { e.preventDefault(); const i = sel < 0 ? 40 : sel, r = S.ROW(i), c = S.COL(i); sel = Math.abs(mv) === 9 ? ((r + mv / 9 + 9) % 9) * 9 + c : r * 9 + (c + mv + 9) % 9; drawGame(); gb.c[sel].focus(); }
+  else if (d) { if (e.shiftKey) note(d); else put(d); }
+  else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); erase(); }
+  else if (z === 'h' && !timed(G)) hint();
+});
+document.addEventListener('visibilitychange', () => { last = Date.now(); if (document.hidden && G && !G.done) persist(); });
+
+function start(d) {
+  if (d && d.g && d.g.p && d.g.kind !== 'race') { G = d.g; st.cur[G.kind] = G; }
+  else if (route() === 'game') { const a = Object.values(st.cur).filter(Boolean); G = a.sort((x, y) => (y.t || 0) - (x.t || 0))[0] || null; }
+  last = Date.now(); render(); connectCloud();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ g: G && !G.done && G.kind !== 'race' ? JSON.parse(JSON.stringify({ ...G, hist: [], fut: [] })) : null }));
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}

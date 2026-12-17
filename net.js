@@ -1,0 +1,44 @@
+/* 免登入連線（只用在獨立網站版）。
+   透過兩個免費的公開 MQTT 傳訊服務同時傳送，其中一個斷線時另一個照常運作。
+   只傳暱稱、項圈顏色、進度和成績；內容不會留存在服務上。介面和 Claude 的 room 相同。 */
+(() => {
+  const URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const BEAT = 5000, DEAD = 17000, LIMIT = 12, BASE = 'buffalo-sudoku/v1/';
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => 'abcdefghijklmnopqrstuvwxyz234567'[x % 32]).join('');
+  let lib; const load = () => lib || (lib = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'mqtt.min.js'; s.onload = () => ok(window.mqtt); s.onerror = () => { lib = null; no({ code: 'upstream_error' }); }; document.head.append(s);
+  }));
+
+  async function join(name) {
+    const mqtt = await load(), id = rid(), base = BASE + name + '/', seen = new Map(), hs = [], me = {};
+    let seq = 0, left = false, sendT = 0, fireT = 0, lastSend = 0;
+    const cs = URLS.map(u => mqtt.connect(u, { clientId: 'bfs' + rid(), clean: true, keepalive: 30, reconnectPeriod: 3000, connectTimeout: 8000, resubscribe: false }));
+    const raw = o => { const m = JSON.stringify(o); for (const c of cs) if (c.connected) c.publish(base + id, m, { qos: 0 }); };
+    const now = () => { clearTimeout(sendT); sendT = 0; if (left) return; lastSend = Date.now(); raw({ q: ++seq, p: me }); };
+    const send = (wait = 0) => { if (!sendT) sendT = setTimeout(now, Math.max(wait, 120 - (Date.now() - lastSend))); };
+    const peers = () => [{ peer: id, presence: { ...me }, kind: 'viewer', sameTab: true, isMe: true }, ...[...seen].map(([k, v]) => ({ peer: k, presence: v.p, kind: 'viewer', sameTab: false, isMe: false }))];
+    const fire = () => { if (!fireT) fireT = setTimeout(() => { fireT = 0; if (!left) hs.forEach(h => h({ peers: peers() })); }, 20); };
+    const hear = (topic, buf) => {
+      const k = topic.slice(base.length); if (left || k === id || !/^[a-z2-7]{12}$/.test(k) || buf.length > 2000) return;
+      let o; try { o = JSON.parse(buf.toString()); } catch (e) { return; } if (!o || typeof o !== 'object') return;
+      const old = seen.get(k);
+      if (o.x) { if (old) { seen.delete(k); fire(); } return; }
+      if (!Number.isFinite(o.q) || !o.p || typeof o.p !== 'object') return;
+      if (old) { if (o.q <= old.q) return; } else { if (seen.size >= LIMIT) return; send(Math.random() * 250); } // 有新朋友：馬上讓對方知道我在
+      const s = JSON.stringify(o.p); seen.set(k, { q: o.q, p: o.p, s, at: Date.now() }); if (!old || old.s !== s) fire();
+    };
+    const beat = setInterval(() => {
+      const t = Date.now(); let gone = false; for (const [k, v] of seen) if (t - v.at > DEAD) { seen.delete(k); gone = true; } if (gone) fire();
+      if (t - lastSend > BEAT) now();
+    }, 1500);
+    const bye = () => raw({ x: 1 }), back = e => { if (e.persisted) now(); };
+    const stop = () => { left = true; clearInterval(beat); clearTimeout(sendT); clearTimeout(fireT); removeEventListener('pagehide', bye); removeEventListener('pageshow', back); cs.forEach(c => c.end()); };
+    await new Promise((ok, no) => {
+      const t = setTimeout(() => { stop(); no({ code: 'upstream_error' }); }, 10000);
+      cs.forEach(c => { c.on('error', () => { }); c.on('message', hear); c.on('connect', () => c.subscribe(base + '+', { qos: 0 }, e => { if (e || left) return; clearTimeout(t); ok(); send(); })); });
+    });
+    addEventListener('pagehide', bye); addEventListener('pageshow', back);
+    return { name, peers, presence: async q => { for (const [k, v] of Object.entries(q)) if (v === null) delete me[k]; else me[k] = v; send(); fire(); }, onPeers: h => { hs.push(h); fire(); }, leave: async () => { if (left) return; bye(); stop(); } };
+  }
+  window.NET = { join };
+})();
