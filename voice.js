@@ -1,0 +1,156 @@
+/* 比賽房間的即時語音（只用在獨立網站版）。
+   聲音在玩家之間直接傳（WebRTC），不經過伺服器；連線前要交換的資訊走 net.js 的 signal。
+   一間最多四人，每兩人一條連線。進房間時預設不開，要自己按「加入語音」才會要麥克風。
+   app.js 每秒呼叫 VOICE.sync(房間)，換房間或離開房間時就把語音收掉。 */
+(() => {
+  const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const MAXP = 3, WAIT = 20000, TALK = .035;
+  const rid = () => Math.random().toString(36).slice(2, 10);
+  const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
+  const say = m => typeof toast === 'function' && toast(m);
+  let rm = null, on = false, mic = null, muted = false, ctx = null, bar = null, lvT = 0, key = '';
+  const pcs = new Map(), pend = new Map(), fails = new Map(), retry = new Map(), hush = new Set(), talk = new Set();
+
+  const meId = () => rm?.peers().find(p => p.isMe)?.peer || '';
+  const inVoice = () => rm ? rm.peers().filter(p => !p.isMe && p.presence?.vc).sort((a, b) => a.peer < b.peer ? -1 : 1).slice(0, MAXP) : [];
+  const nameOf = k => { const p = rm?.peers().find(x => x.peer === k)?.presence; return typeof p?.n === 'string' && p.n.trim() ? p.n.trim().slice(0, 12) : '朋友'; };
+
+  /* ---------- 連線 ---------- */
+  function mk(k, s) {
+    const pc = new RTCPeerConnection({ iceServers: ICE }), c = { pc, s, q: pend.get(s) || [], el: null, an: null, at: Date.now() };
+    pend.delete(s);
+    pc.onicecandidate = e => { if (e.candidate && pcs.get(k) === c) rm?.signal(k, { t: 'c', s, c: e.candidate.toJSON() }); };
+    pc.ontrack = e => hearTo(k, c, e.streams[0] || new MediaStream([e.track]));
+    pc.onconnectionstatechange = () => {
+      if (pcs.get(k) !== c) return; const st = pc.connectionState;
+      if (st === 'connected') fails.delete(k);
+      if (st === 'failed') { drop(k, true); }
+      draw();
+    };
+    pcs.set(k, c); return c;
+  }
+  async function addMine(pc, tr) { const t = mic?.getAudioTracks()[0]; if (t) await tr.sender.replaceTrack(t); }
+  async function call(k) {
+    const c = mk(k, rid());
+    try {
+      const tr = c.pc.addTransceiver('audio', { direction: 'sendrecv' }); await addMine(c.pc, tr);
+      await c.pc.setLocalDescription(await c.pc.createOffer());
+      if (pcs.get(k) === c) rm.signal(k, { t: 'o', s: c.s, sdp: c.pc.localDescription.sdp });
+    } catch (e) { drop(k, true); }
+  }
+  async function flush(c) { for (const x of c.q.splice(0)) try { await c.pc.addIceCandidate(x); } catch (e) { } }
+  async function hearSig(r, f, d) {
+    if (r !== rm || !on || typeof d.s !== 'string') return;
+    const me = meId(), c = pcs.get(f);
+    try {
+      if (d.t === 'o' && typeof d.sdp === 'string' && f < me) { // 編號小的人負責打過來
+        if (!inVoice().some(p => p.peer === f)) return;
+        if (c) close(f); const n = mk(f, d.s);
+        await n.pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+        const tr = n.pc.getTransceivers()[0]; if (tr) { tr.direction = 'sendrecv'; await addMine(n.pc, tr); }
+        await n.pc.setLocalDescription(await n.pc.createAnswer());
+        if (pcs.get(f) === n) { rm.signal(f, { t: 'a', s: n.s, sdp: n.pc.localDescription.sdp }); await flush(n); }
+      } else if (d.t === 'a' && typeof d.sdp === 'string' && c && c.s === d.s && !c.pc.remoteDescription) {
+        await c.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); await flush(c);
+      } else if (d.t === 'c' && d.c && typeof d.c === 'object') {
+        if (c && c.s === d.s) { if (c.pc.remoteDescription) await c.pc.addIceCandidate(d.c); else c.q.push(d.c); }
+        else { const a = pend.get(d.s) || []; if (a.length < 30) a.push(d.c); pend.set(d.s, a); if (pend.size > 20) pend.delete(pend.keys().next().value); }
+      }
+    } catch (e) { if (pcs.get(f)) drop(f, true); }
+  }
+  function close(k) {
+    const c = pcs.get(k); if (!c) return; pcs.delete(k); talk.delete(k);
+    try { c.pc.close(); } catch (e) { }
+    if (c.el) { c.el.srcObject = null; c.el.remove(); }
+    try { c.an?.src.disconnect(); } catch (e) { }
+  }
+  // 連不上：稍等再試，連續失敗越多等越久
+  function drop(k, bad) {
+    close(k); if (!bad) return; const n = (fails.get(k) || 0) + 1; fails.set(k, n);
+    retry.set(k, Date.now() + Math.min(30000, 3000 * n));
+  }
+
+  /* ---------- 聲音 ---------- */
+  function hearTo(k, c, stream) {
+    if (pcs.get(k) !== c) return;
+    if (!c.el) { c.el = document.createElement('audio'); c.el.autoplay = true; c.el.setAttribute('playsinline', ''); c.el.hidden = true; document.body.append(c.el); }
+    c.el.srcObject = stream; c.el.muted = hush.has(k);
+    c.el.play().catch(() => addEventListener('pointerdown', () => c.el?.play().catch(() => { }), { once: true }));
+    c.an = meter(stream);
+  }
+  function meter(stream) {
+    if (!ctx) return null;
+    try { const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); return { src, an, buf: new Float32Array(an.fftSize) }; } catch (e) { return null; }
+  }
+  const loud = m => { if (!m) return 0; m.an.getFloatTimeDomainData(m.buf); let s = 0; for (const x of m.buf) s += x * x; return Math.sqrt(s / m.buf.length); };
+  let myMeter = null;
+  function levels() {
+    const now = new Set();
+    if (myMeter && !muted && loud(myMeter) > TALK) now.add('me');
+    for (const [k, c] of pcs) if (!hush.has(k) && loud(c.an) > TALK) now.add(k);
+    const a = [...now].sort().join(); if (a !== [...talk].sort().join()) { talk.clear(); now.forEach(x => talk.add(x)); draw(); }
+  }
+
+  /* ---------- 加入、離開 ---------- */
+  async function join() {
+    if (on || !rm) return; const r = rm;
+    try { const C = window.AudioContext || window.webkitAudioContext; ctx = C ? new C() : null; ctx?.resume(); } catch (e) { ctx = null; }
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) { mic = null; say('沒拿到麥克風，你聽得到大家，但大家聽不到你'); }
+    if (r !== rm) { mic?.getTracks().forEach(t => t.stop()); return; }
+    on = true; muted = !mic; myMeter = mic ? meter(mic) : null;
+    rm.presence({ vc: 1, mu: muted ? 1 : 0 }); lvT = setInterval(levels, 150); sync(rm);
+  }
+  function off(tell) {
+    if (!on) return; on = false;
+    for (const k of [...pcs.keys()]) close(k);
+    mic?.getTracks().forEach(t => t.stop()); mic = null; myMeter = null; muted = false;
+    clearInterval(lvT); talk.clear(); pend.clear(); fails.clear(); retry.clear();
+    try { ctx?.close(); } catch (e) { } ctx = null;
+    if (tell) rm?.presence({ vc: null, mu: null });
+  }
+  function toggleMic() {
+    if (!mic) { say('沒有麥克風權限。可以在瀏覽器網址列旁邊開啟，再重新加入語音'); return; }
+    muted = !muted; mic.getAudioTracks().forEach(t => t.enabled = !muted); rm?.presence({ mu: muted ? 1 : 0 }); draw();
+  }
+
+  /* ---------- 介面：畫面右下角一條小工具列，房間和比賽盤面都看得到 ---------- */
+  function draw() {
+    if (!rm) { if (bar) { bar.remove(); bar = null; key = ''; } return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'vc'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', '語音聊天'); bar.onclick = click; document.body.append(bar); }
+    const ps = inVoice(); let h;
+    if (!on) h = `<button class="vb" data-v="join">加入語音</button>${ps.length ? `<span class="vn">${ps.length} 人在語音中</span>` : ''}`;
+    else {
+      const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
+        const tip = hush.has(k) ? '你把他靜音了' : bad ? '連不上' : st === 'connected' ? (sil ? '麥克風關著' : '') : '連線中';
+        return `<button class="vp${talk.has(k) ? ' on' : ''}${hush.has(k) || bad || st !== 'connected' ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${esc(nameOf(k))}${tip ? `<small>${tip}</small>` : ''}</button>`; };
+      h = `<button class="vp me${talk.has('me') ? ' on' : ''}${muted ? ' dim' : ''}" data-v="mic" aria-pressed="${!muted}">${muted ? '麥克風關' : '麥克風開'}</button>${ps.map(chip).join('')}${ps.length ? '' : '<span class="vn">等朋友加入語音</span>'}<button class="vb" data-v="off" aria-label="離開語音">離開</button>`;
+    }
+    if (h !== key) { key = h; bar.innerHTML = h; }
+  }
+  function click(e) {
+    const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v;
+    if (v === 'join') join(); else if (v === 'off') { off(true); draw(); } else if (v === 'mic') toggleMic();
+    else if (v === 'hush') { const k = b.dataset.k; if (hush.has(k)) hush.delete(k); else hush.add(k); const c = pcs.get(k); if (c?.el) c.el.muted = hush.has(k); talk.delete(k); draw(); }
+  }
+
+  /* app.js 傳進目前的房間（沒有房間、和電腦對戰、Claude 版都傳 null） */
+  function sync(r) {
+    if (r && (!r.signal || !window.VOICE.ok)) r = null;
+    if (r !== rm) { off(false); hush.clear(); rm = r; if (rm) { const at = rm; rm.onSignal((f, d) => hearSig(at, f, d)); } }
+    if (rm && on) {
+      const me = meId(), ps = inVoice(), t = Date.now();
+      for (const k of [...pcs.keys()]) if (!ps.some(p => p.peer === k)) { close(k); fails.delete(k); retry.delete(k); }
+      for (const p of ps) {
+        const c = pcs.get(p.peer);
+        if (c && c.pc.connectionState !== 'connected' && t - c.at > WAIT) drop(p.peer, true); // 卡在連線中太久
+        else if (c && c.pc.connectionState === 'disconnected' && t - (c.dc || (c.dc = t)) > 8000) drop(p.peer, true);
+        else if (c && c.pc.connectionState === 'connected') { c.at = t; c.dc = 0; }
+        if (!pcs.has(p.peer) && me && me < p.peer && t >= (retry.get(p.peer) || 0)) call(p.peer);
+      }
+    }
+    draw();
+  }
+  window.VOICE = { sync, ok: !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) };
+})();
