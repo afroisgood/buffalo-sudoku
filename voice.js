@@ -9,6 +9,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
   const say = m => typeof toast === 'function' && toast(m);
   let rm = null, on = false, mic = null, muted = false, ctx = null, lvT = 0;
+  const pool = []; // 按「開啟麥克風」時先準備好的播放元件：在按下去的當下先播一次，之後才不會被瀏覽器擋住自動播放
   const pcs = new Map(), pend = new Map(), fails = new Map(), retry = new Map(), hush = new Set(), talk = new Set();
 
   const meId = () => rm?.peers().find(p => p.isMe)?.peer || '';
@@ -17,7 +18,7 @@
 
   /* ---------- 連線 ---------- */
   function mk(k, s) {
-    const pc = new RTCPeerConnection({ iceServers: ICE }), c = { pc, s, q: pend.get(s) || [], el: null, an: null, at: Date.now() };
+    const pc = new RTCPeerConnection({ iceServers: ICE }), c = { pc, s, q: pend.get(s) || [], el: null, at: Date.now() };
     pend.delete(s);
     pc.onicecandidate = e => { if (e.candidate && pcs.get(k) === c) rm?.signal(k, { t: 'c', s, c: e.candidate.toJSON() }); };
     pc.ontrack = e => hearTo(k, c, e.streams[0] || new MediaStream([e.track]));
@@ -61,8 +62,7 @@
   function close(k) {
     const c = pcs.get(k); if (!c) return; pcs.delete(k); talk.delete(k);
     try { c.pc.close(); } catch (e) { }
-    if (c.el) { c.el.srcObject = null; c.el.remove(); }
-    try { c.an?.src.disconnect(); } catch (e) { }
+    if (c.el) { c.el.pause(); c.el.srcObject = null; c.el.remove(); }
   }
   // 連不上：稍等再試，連續失敗越多等越久
   function drop(k, bad) {
@@ -73,21 +73,25 @@
   /* ---------- 聲音 ---------- */
   function hearTo(k, c, stream) {
     if (pcs.get(k) !== c) return;
-    if (!c.el) { c.el = document.createElement('audio'); c.el.autoplay = true; c.el.setAttribute('playsinline', ''); c.el.hidden = true; document.body.append(c.el); }
+    if (!c.el) c.el = pool.pop() || newEl();
     c.el.srcObject = stream; c.el.muted = hush.has(k);
-    c.el.play().catch(() => addEventListener('pointerdown', () => c.el?.play().catch(() => { }), { once: true }));
-    c.an = meter(stream);
+    playEl(c);
   }
+  function newEl() { const el = document.createElement('audio'); el.autoplay = true; el.setAttribute('playsinline', ''); el.hidden = true; document.body.append(el); return el; }
+  function playEl(c) { c.el.play().then(() => { c.blocked = false; draw(); }, () => { if (c.el?.srcObject) { c.blocked = true; draw(); } }); }
+  // 任何一次點擊都順便把被擋住的聲音播起來
+  function unblock() { for (const c of pcs.values()) if (c.el?.srcObject && (c.blocked || c.el.paused)) playEl(c); }
   function meter(stream) {
     if (!ctx) return null;
     try { const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); return { src, an, buf: new Float32Array(an.fftSize) }; } catch (e) { return null; }
   }
   const loud = m => { if (!m) return 0; m.an.getFloatTimeDomainData(m.buf); let s = 0; for (const x of m.buf) s += x * x; return Math.sqrt(s / m.buf.length); };
   let myMeter = null;
+  const remoteLevel = c => { try { const r = c.pc.getReceivers()[0]?.getSynchronizationSources?.()[0]; return r && (r.timestamp > 1e12 ? Date.now() : performance.now()) - r.timestamp < 500 ? r.audioLevel || 0 : 0; /* Chrome 給的是實際時間，Safari 給的是頁面時間 */ } catch (e) { return 0; } };
   function levels() {
     const now = new Set();
     if (myMeter && !muted && loud(myMeter) > TALK) now.add('me');
-    for (const [k, c] of pcs) if (!hush.has(k) && loud(c.an) > TALK) now.add(k);
+    for (const [k, c] of pcs) if (!hush.has(k) && remoteLevel(c) > .02) now.add(k);
     const a = [...now].sort().join(); if (a !== [...talk].sort().join()) { talk.clear(); now.forEach(x => talk.add(x)); draw(); }
   }
 
@@ -95,6 +99,7 @@
   async function join() {
     if (on || !rm) return; const r = rm;
     try { const C = window.AudioContext || window.webkitAudioContext; ctx = C ? new C() : null; ctx?.resume(); } catch (e) { ctx = null; }
+    while (pool.length < MAXP) { const el = newEl(); el.srcObject = new MediaStream(); el.play().catch(() => { }); pool.push(el); }
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) { mic = null; say('沒拿到麥克風，你聽得到大家，但大家聽不到你'); }
@@ -108,6 +113,7 @@
     mic?.getTracks().forEach(t => t.stop()); mic = null; myMeter = null; muted = false;
     clearInterval(lvT); talk.clear(); pend.clear(); fails.clear(); retry.clear();
     try { ctx?.close(); } catch (e) { } ctx = null;
+    pool.splice(0).forEach(el => el.remove());
     if (tell) rm?.presence({ vc: null, mu: null });
   }
   function toggleMic() {
@@ -131,17 +137,28 @@
       if (b.classList.contains('btn')) b.classList.toggle('alt', live);
     }
     const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
-      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st === 'connected' ? (sil ? '麥克風關著' : '') : '連線中';
+      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st === 'connected' ? (c.blocked ? '點一下開始聽' : c.noRx ? '收不到聲音' : sil ? '麥克風關著' : '') : '連線中';
       return `<button class="vp${talk.has(k) ? ' on' : ''}${on && (hush.has(k) || bad || st !== 'connected') ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${icon(hush.has(k) || sil ? 'micoff' : 'mic')}<span>${esc(nameOf(k))}</span>${tip ? `<small>${tip}</small>` : ''}</button>`; };
-    const h = !rm ? '' : ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '';
+    const blocked = [...pcs.values()].some(c => c.blocked);
+    const h = !rm ? '' : ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}${blocked ? '<button class="btn sm" data-v="play">聽不到？點這裡開始播放</button>' : ''}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '';
     for (const el of document.querySelectorAll('[data-vp]')) if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = h; }
   }
   // 第一次按：要麥克風、加入語音；之後按：只開關麥克風，還是聽得到大家
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-v]'); if (!b || !rm) return; const v = b.dataset.v;
+    if (on) unblock(); const b = e.target.closest('[data-v]'); if (!b || !rm) return; const v = b.dataset.v;
     if (v === 'mic') { if (!on) join(); else toggleMic(); }
     else if (v === 'hush') { const k = b.dataset.k; if (hush.has(k)) hush.delete(k); else hush.add(k); const c = pcs.get(k); if (c?.el) c.el.muted = hush.has(k); talk.delete(k); draw(); }
   });
+
+  /* 連上了卻一直收不到聲音資料：多半是對方那邊的問題（麥克風被別的程式佔用、權限被收回） */
+  function checkRx(c, t) {
+    if (c.chk || t - (c.lastChk || 0) < 2000) return; c.chk = 1; c.lastChk = t;
+    c.pc.getStats().then(st => {
+      let b = 0; st.forEach(x => { if (x.type === 'inbound-rtp' && (x.kind || x.mediaType) === 'audio') b = x.bytesReceived || 0; });
+      if (b > (c.rx || 0)) { c.rx = b; c.rxAt = t; } else if (!c.rxAt) c.rxAt = t;
+      const no = t - c.rxAt > 6000; if (no !== !!c.noRx) { c.noRx = no; draw(); }
+    }).catch(() => { }).finally(() => { c.chk = 0; });
+  }
 
   /* app.js 傳進目前的房間（沒有房間、和電腦對戰、Claude 版都傳 null） */
   function sync(r) {
@@ -154,7 +171,7 @@
         const c = pcs.get(p.peer);
         if (c && c.pc.connectionState !== 'connected' && t - c.at > WAIT) drop(p.peer, true); // 卡在連線中太久
         else if (c && c.pc.connectionState === 'disconnected' && t - (c.dc || (c.dc = t)) > 8000) drop(p.peer, true);
-        else if (c && c.pc.connectionState === 'connected') { c.at = t; c.dc = 0; }
+        else if (c && c.pc.connectionState === 'connected') { c.at = t; c.dc = 0; checkRx(c, t); }
         if (!pcs.has(p.peer) && me && me < p.peer && t >= (retry.get(p.peer) || 0)) call(p.peer);
       }
     }
