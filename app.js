@@ -356,20 +356,33 @@ function vLearn() {
   main.innerHTML = `<div class="wrap page"><div class="stack"><h1>十二種技巧，從簡單到難</h1><p>每課先看示範，再練六題。想跳著學也可以。</p></div><div class="map">${[1, 2, 3, 4, 5].map(l => `<section><div><h2>${LG[l]}</h2>${(([k, x]) => `<p class="lq">${A.head(TK.WHO[k])}<span>${x}</span></p>`)(turn(TK.LEVEL[l]))}</div><div class="les">${S.ORDER.filter(x => S.TECH[x].lv === l).map(x => `<a class="lv ${x === nl ? 'nextup' : ''}" href="#learn-${x}"><b>${S.TECH[x].name}</b><span class="r">${paws(les(x).paw)}</span><span class="mute" style="grid-column:1/-1">${LES[x].idea}</span></a>`).join('')}</div></section>`).join('')}</div></div>`;
 }
 let Q = null;
+/* 課程：先看示範，再看「為什麼可以這樣做」（why.js）。後八課的示範會在盤面上一步步做假設 */
 function vLesson(t) {
-  let P = position(t), s = P.steps[0], stage = 0, board;
-  const T = S.TECH[t];
+  let P = position(t), s = P.steps[0], stage = 0, board, wi = 0;
+  const T = S.TECH[t], W = window.WHY?.CARD[t];
+  const whyCard = () => W ? `<div class="card stack why"><h2>為什麼可以這樣${isPlace(t) ? '填' : '刪'}？</h2><div class="whyb">${WHY.mini(W.steps[wi].b)}<p>${W.steps[wi].t}</p></div><div class="row"><button class="btn alt sm" data-a="wp" ${wi ? '' : 'disabled'}>上一步</button><span class="mute">${wi + 1} / ${W.steps.length}</span><button class="btn sm" data-a="wn" ${wi < W.steps.length - 1 ? '' : 'disabled'}>下一步</button></div>${wi === W.steps.length - 1 ? `<h3>容易搞錯的地方</h3><ul>${W.myth.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div>` : '';
   const frame = () => {
-    main.innerHTML = `<div class="wrap"><div class="play"><div><div class="st"><h2>${T.name}</h2><span class="mute">${T.en}</span></div><div id="bd"></div></div><div class="side"><div class="card stack"><p>${LES[t].idea}</p><ol>${LES[t].how.map(h => `<li>${h}</li>`).join('')}</ol></div><div class="bub" id="bub"></div><div class="row"><button class="btn" data-a="drill">開始練習</button><button class="btn alt" data-a="again">換一個例子</button></div></div></div></div>`;
+    main.innerHTML = `<div class="wrap"><div class="play"><div><div class="st"><h2>${T.name}</h2><span class="mute">${T.en}</span></div><div id="bd"></div></div><div class="side"><div class="card stack"><p>${LES[t].idea}</p><ol>${LES[t].how.map(h => `<li>${h}</li>`).join('')}</ol></div><div class="bub" id="bub"></div><div class="row"><button class="btn" data-a="drill">開始練習</button><button class="btn alt" data-a="again">換一個例子</button></div><div id="why">${whyCard()}</div></div></div></div>`;
     board = new Board($('#bd'), null, T.name + '示範'); draw();
   };
   const draw = () => {
-    const e = S.explain(s, P.g, P.c), pa = stepPaint(s, Math.min(stage, 2), P.g, P.c), v = P.g.slice(), n = isPlace(t) ? null : P.c.slice();
+    const ws = isPlace(t) ? null : window.WHY?.walk(s, P), e = S.explain(s, P.g, P.c), v = P.g.slice(), n = isPlace(t) ? null : P.c.slice();
+    if (ws) { // 看示範 → 每個假設一步 → 刪掉
+      const last = ws.length + 1, k = Math.min(stage, last), w = k >= 1 && k <= ws.length ? ws[k - 1] : null;
+      if (k === last) s.elim.forEach(([i, d]) => n[i] &= ~S.bit(d));
+      const pa = w ? w.p : stepPaint(s, k ? 2 : 0, P.g, P.c);
+      board.draw({ v: w ? v.map((x, i) => x || pa.v(i)) : v, p: P.g, n, cls: pa.cls, nc: k === last ? (i, d) => pa.nc(i, d) === 'h' ? 'h' : '' : pa.nc });
+      const txt = k === 0 ? '這個盤面上就有一個。想先自己找找看嗎？' : w ? w.t : e.act + '盤面又往前推進了一步。';
+      const btn = k === 0 ? '看示範' : k < ws.length ? '下一步' : k === ws.length ? '刪掉' : '';
+      $('#bub').innerHTML = `${dogHead(k === last ? 'happy' : k ? 'think' : 'ok')}<div class="tx"><p>${txt}</p>${btn ? `<div class="row"><button class="btn sm" data-a="st">${btn}</button></div>` : ''}</div>`;
+      return;
+    }
+    const pa = stepPaint(s, Math.min(stage, 2), P.g, P.c);
     if (stage === 3) { if (s.place) v[s.place[0]] = s.place[1]; else s.elim.forEach(([i, d]) => n[i] &= ~S.bit(d)); }
     board.draw({ v, p: P.g, n, cls: pa.cls, nc: stage === 3 ? (i, d) => pa.nc(i, d) === 'h' ? 'h' : '' : pa.nc });
     $('#bub').innerHTML = `${dogHead(stage === 3 ? 'happy' : stage ? 'ok' : 'think')}<div class="tx"><p>${['這個盤面上就有一個。想先自己找找看嗎？', e.area, e.why, e.act + (s.place ? '完成。' : '盤面又往前推進了一步。')][stage]}</p>${stage < 3 ? `<div class="row"><button class="btn sm" data-a="st">${['看示範', '為什麼？', '然後呢？'][stage]}</button></div>` : ''}</div>`;
   };
-  on({ st: () => { stage++; draw(); }, again: () => { P = position(t); s = P.steps[0]; stage = 0; draw(); }, drill: () => drill(t) });
+  on({ st: () => { stage++; draw(); }, again: () => { P = position(t); s = P.steps[0]; stage = 0; draw(); }, drill: () => drill(t), wp: () => { wi--; $('#why').innerHTML = whyCard(); }, wn: () => { wi++; $('#why').innerHTML = whyCard(); } });
   frame();
 }
 const ckey = a => a.slice().sort((x, y) => x - y).join();
