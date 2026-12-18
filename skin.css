@@ -68,3 +68,15 @@ body:has(.home){background-color:light-dark(#dba06a,#80564f)}
 .vp{font:inherit;font-family:var(--hand);font-weight:700;font-size:14.5px;color:var(--ink);background:var(--wall2);border:2px solid var(--ink);border-radius:var(--w2);padding:3px 10px;min-height:36px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .vp:nth-child(even){border-radius:var(--w1)}.vp svg{width:17px;height:17px}.vp small{font-size:12px;font-weight:500;color:var(--mute)}
 .vp.dim{opacity:.6}.vp[aria-pressed=true] span{text-decoration:line-through}.vp.on{box-shadow:0 0 0 3px var(--teal);opacity:1}.vn{font-size:14px;color:var(--mute)}
+
+/* 比賽首頁：三個入口 */
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.modes button{font:inherit;color:var(--ink);background:var(--card);border:2.5px solid var(--ink);border-radius:var(--w3);padding:14px 16px 16px;display:grid;justify-items:center;text-align:center;gap:4px;cursor:pointer}
+.modes button:nth-child(2){border-radius:var(--w1)}
+.modes button[aria-pressed=true]{background:var(--red);color:var(--card);box-shadow:5px 6px 0 var(--ink)}
+.modes button[aria-pressed=true] .codeword{background:var(--card);color:var(--ink)}
+.modes .pic{height:62px;display:flex;align-items:flex-end;justify-content:center;gap:2px}.modes .pic svg{height:52px;width:auto}
+.modes .codeword{font-family:"Patrick Hand",var(--hand);font-size:26px;letter-spacing:3px;border:2px dashed currentColor;border-radius:var(--w2);padding:0 10px;margin-bottom:6px;background:var(--wall2)}
+.modes b{font-size:20px;font-weight:700}.modes span{font-size:14px;line-height:1.4}
+.gobar{justify-content:center}.btn.big{font-size:21px;padding:12px 44px}
+@media(max-width:820px){.modes{grid-template-columns:minmax(0,1fr);gap:10px}.modes button{grid-template-columns:auto minmax(0,1fr);justify-items:start;text-align:left;column-gap:14px;padding:10px 14px}.modes .pic{grid-row:span 2;height:52px;min-width:72px}.modes .pic svg{height:42px}.modes .codeword{font-size:20px}.gobar .btn.big{width:100%}}
