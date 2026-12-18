@@ -515,18 +515,29 @@ function startBots() {
 }
 
 function vRace() { if (race.rm) { vRoom(); return; } if (race.code) { vChal(race.code); return; }
-  const hc = cleanCode(location.hash.split('-')[1] || '');
-  main.innerHTML = `<div class="wrap page"><div class="stack"><h1>${hc ? `加入挑戰 ${hc}` : '一起解同一題'}</h1><p>${hc ? `難度是${LV[codeLv(hc)]}。填好名字就可以加入。` : '和朋友最多四個人同時開賽，沒人在線上就找電腦比。'}比賽沒有提示，也不會告訴你哪裡填錯。填滿後交卷，有錯一次加 10 秒，最後比總時間。</p></div><div class="two">
-  <div class="card stack"><label class="f" for="nm">你的名字<input type="text" id="nm" maxlength="12" autocomplete="nickname" placeholder="比賽時大家會看到"></label><div class="stack" style="gap:6px"><span>你的角色</span>${whoBtns(who(), i => dogRun(i))}</div></div>
-  <div class="stack">${hc ? '' : `<div class="card stack"><h2>和電腦對戰</h2><div class="opt"><span>題目</span><div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="lv" data-l="${l}" aria-pressed="${l === race.lv}">${LV[l]}</button>`).join('')}</div><span>對手</span><div class="seg">${[1, 2, 3].map(n => `<button data-a="bn" data-n="${n}" aria-pressed="${n === st.bot.n}">${n} 位</button>`).join('')}</div><span>程度</span><div class="seg">${BOTK.map((x, k) => `<button data-a="bk" data-n="${k}" aria-pressed="${k === st.bot.k}">${x}</button>`).join('')}</div></div><p class="mute">電腦會參考你平常的解題速度，「普通」和你差不多快。</p><div class="row"><button class="btn" data-a="bot">開始對戰</button></div></div>
-  <div class="card stack"><h2>和朋友比</h2><div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="lv" data-l="${l}" aria-pressed="${l === race.lv}">${LV[l]}</button>`).join('')}</div><div class="row"><button class="btn" data-a="new">開房間</button></div></div>`}
-  <div class="card stack"><h2>用挑戰碼加入</h2><label class="f" for="cd">朋友給你的 5 碼<input type="text" class="code" id="cd" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="row"><button class="btn" data-a="join">加入</button></div></div></div></div>
+  const hc = cleanCode(location.hash.split('-')[1] || ''); if (hc && race.hc !== hc) { race.hc = hc; race.mode = 'code'; } /* 朋友的連結：第一次進來先選好挑戰碼 */ const m = race.mode || 'bot';
+  const lvSeg = `<div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="lv" data-l="${l}" aria-pressed="${l === race.lv}">${LV[l]}</button>`).join('')}</div>`;
+  const MODES = [
+    ['bot', `<span class="pic">${dogRun(2, true)}</span>`, '和電腦對戰', '隨時都能比，電腦會參考你平常的速度'],
+    ['room', `<span class="pic">${dogRun(who(), true)}${dogRun(1, true)}</span>`, '和朋友開房間', '最多四人同時開賽，傳連結給朋友就能加入'],
+    ['code', `<span class="pic"><span class="codeword">J6X3Q</span></span>`, '用挑戰碼加入', '輸入朋友給你的 5 碼，進同一個房間']];
+  const set = {
+    bot: `<h2>對戰設定</h2><div class="opt"><span>題目</span>${lvSeg}<span>對手</span><div class="seg">${[1, 2, 3].map(n => `<button data-a="bn" data-n="${n}" aria-pressed="${n === st.bot.n}">${n} 位</button>`).join('')}</div><span>程度</span><div class="seg">${BOTK.map((x, k) => `<button data-a="bk" data-n="${k}" aria-pressed="${k === st.bot.k}">${x}</button>`).join('')}</div></div><p class="mute">「普通」和你平常差不多快。</p>`,
+    room: `<h2>房間設定</h2><div class="opt"><span>題目</span>${lvSeg}</div><p class="mute">開好房間後，會給你一個連結和挑戰碼，傳給朋友就能一起比。</p>`,
+    code: `<h2>輸入挑戰碼</h2><label class="f" for="cd">朋友給你的 5 碼<input type="text" class="code" id="cd" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="mute">難度跟著挑戰碼，不用另外選。</p>`
+  }[m];
+  const goLab = { bot: '開始對戰', room: '開房間', code: '加入房間' }[m];
+  main.innerHTML = `<div class="wrap page"><div class="stack"><h1>${hc ? `加入挑戰 ${hc}` : '比賽'}</h1><p>選一種比法。比賽沒有提示，也不會告訴你哪裡填錯；填滿後交卷，有錯一次加 10 秒，最後比總時間。</p></div>
+  <div class="modes" role="group" aria-label="比法">${MODES.map(([k, pic, t, d]) => `<button data-a="mode" data-m="${k}" aria-pressed="${k === m}">${pic}<b>${t}</b><span>${d}</span></button>`).join('')}</div>
+  <div class="two"><div class="card stack">${set}</div>
+  <div class="card stack"><h2>你是誰</h2><label class="f" for="nm">你的名字<input type="text" id="nm" maxlength="12" autocomplete="nickname" placeholder="比賽時大家會看到"></label><div class="stack" style="gap:6px"><span>你的角色</span>${whoBtns(who(), i => dogRun(i))}</div></div></div>
+  <div class="row gobar"><button class="btn big" data-a="go">${goLab}</button></div>
   ${Object.keys(st.chal).length ? `<div class="stack"><h2>玩過的挑戰</h2><div class="row">${Object.keys(st.chal).slice(-8).reverse().map(c => `<button class="btn alt sm" data-a="old" data-c="${esc(c)}">${esc(c)}，${LV[codeLv(c)]}</button>`).join('')}</div></div>` : ''}</div>`;
-  const nm = $('#nm'); nm.value = st.name; if (hc) $('#cd').value = hc; nm.oninput = () => { st.name = nm.value.trim().slice(0, 12); save(); };
+  const nm = $('#nm'); nm.value = st.name; if (hc && $('#cd')) $('#cd').value = hc; $('#cd')?.addEventListener('keydown', e => { if (e.key === 'Enter') join(); }); nm.oninput = () => { st.name = nm.value.trim().slice(0, 12); save(); };
   const need = () => { if (st.name) return true; nm.focus(); toast('先填一個名字，朋友才認得出你'); return false; };
   const join = () => { const c = cleanCode($('#cd').value); if (!c) { toast('挑戰碼是 5 個英文字母或數字，再核對一次'); $('#cd').focus(); return; } if (need()) enter(c); };
-  $('#cd').onkeydown = e => { if (e.key === 'Enter') join(); }; nm.onkeydown = e => { if (hc && e.key === 'Enter') join(); };
-  on({ who: b => { st.who = +b.dataset.w; save(); $$('[data-a=who]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.w === st.who)); }, lv: b => { race.lv = +b.dataset.l; $$('[data-a=lv]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === race.lv)); }, bn: b => { st.bot.n = +b.dataset.n; save(); $$('[data-a=bn]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.n)); }, bk: b => { st.bot.k = +b.dataset.n; save(); $$('[data-a=bk]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.k)); }, bot: startBots, new: () => need() && enter(newCode(race.lv)), join, old: b => { race.code = b.dataset.c; race.state = 'off'; render(); } });
+  on({ mode: b => { race.mode = b.dataset.m; vRace(); }, who: b => { st.who = +b.dataset.w; save(); vRace(); }, lv: b => { race.lv = +b.dataset.l; $$('[data-a=lv]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === race.lv)); }, bn: b => { st.bot.n = +b.dataset.n; save(); $$('[data-a=bn]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.n)); }, bk: b => { st.bot.k = +b.dataset.n; save(); $$('[data-a=bk]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.k)); },
+    go: () => m === 'bot' ? startBots() : m === 'room' ? need() && enter(newCode(race.lv)) : join(), old: b => { race.code = b.dataset.c; race.state = 'off'; render(); } });
   getRoom();
 }
 async function enter(code) {
