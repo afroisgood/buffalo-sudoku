@@ -9,6 +9,8 @@
   const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
   const say = m => typeof toast === 'function' && toast(m);
   let rm = null, on = false, mic = null, muted = false, ctx = null, lvT = 0;
+  const GUM = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+  let micBad = 0, micBadAt = 0, fixing = 0, lastFix = 0;
   const pool = []; // 按「開啟麥克風」時先準備好的播放元件：在按下去的當下先播一次，之後才不會被瀏覽器擋住自動播放
   const pcs = new Map(), pend = new Map(), fails = new Map(), retry = new Map(), hush = new Set(), talk = new Set();
 
@@ -74,7 +76,7 @@
   function hearTo(k, c, stream) {
     if (pcs.get(k) !== c) return;
     if (!c.el) c.el = pool.pop() || newEl();
-    c.el.srcObject = stream; c.el.muted = hush.has(k);
+    c.el.srcObject = stream; c.el.muted = hush.has(k); // 預先解鎖的元件是靜音的，這裡依照有沒有把他靜音來設定
     playEl(c);
   }
   function newEl() { const el = document.createElement('audio'); el.autoplay = true; el.setAttribute('playsinline', ''); el.hidden = true; document.body.append(el); return el; }
@@ -98,11 +100,10 @@
   /* ---------- 加入、離開 ---------- */
   async function join() {
     if (on || !rm) return; const r = rm;
+    const gum = navigator.mediaDevices.getUserMedia(GUM); // 先要麥克風
     try { const C = window.AudioContext || window.webkitAudioContext; ctx = C ? new C() : null; ctx?.resume(); } catch (e) { ctx = null; }
-    while (pool.length < MAXP) { const el = newEl(); el.srcObject = new MediaStream(); el.play().catch(() => { }); pool.push(el); }
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (e) { mic = null; say('沒拿到麥克風，你聽得到大家，但大家聽不到你'); }
+    while (pool.length < MAXP) { const el = newEl(); el.muted = true; el.srcObject = new MediaStream(); el.play().catch(() => { }); pool.push(el); } // 在按下去的當下解鎖；先靜音，不影響錄音
+    try { mic = await gum; watchMic(); } catch (e) { mic = null; say('沒拿到麥克風，你聽得到大家，但大家聽不到你'); }
     if (r !== rm) { mic?.getTracks().forEach(t => t.stop()); return; }
     on = true; muted = !mic; myMeter = mic ? meter(mic) : null;
     rm.presence({ vc: 1, mu: muted ? 1 : 0 }); lvT = setInterval(levels, 150); sync(rm);
@@ -110,14 +111,37 @@
   function off(tell) {
     if (!on) return; on = false;
     for (const k of [...pcs.keys()]) close(k);
-    mic?.getTracks().forEach(t => t.stop()); mic = null; myMeter = null; muted = false;
+    mic?.getTracks().forEach(t => t.stop()); mic = null; myMeter = null; muted = false; micBad = 0; micBadAt = 0;
     clearInterval(lvT); talk.clear(); pend.clear(); fails.clear(); retry.clear();
     try { ctx?.close(); } catch (e) { } ctx = null;
     pool.splice(0).forEach(el => el.remove());
-    if (tell) rm?.presence({ vc: null, mu: null });
+    if (tell) rm?.presence({ vc: null, mu: null, mx: null });
   }
+  /* ---------- 自己的麥克風停掉了（iPhone 切 App、鎖屏、來電，或被別的程式佔用）：先自動接回，不行就請玩家點一下 ---------- */
+  const micTrack = () => mic?.getAudioTracks()[0];
+  const micOk = () => { const t = micTrack(); return !!t && t.readyState === 'live' && !t.muted; };
+  function watchMic() { const t = micTrack(); if (!t) return; t.onended = () => checkMic(true); t.onmute = () => setTimeout(checkMic, 3000); t.onunmute = () => checkMic(); }
+  function setBad(v) { if (!!micBad === v) return; micBad = v ? 1 : 0; rm?.presence({ mx: v ? 1 : null }); draw(); }
+  async function fixMic(byTap) {
+    if (fixing || !on || (!byTap && Date.now() - lastFix < 10000)) return; fixing = 1; lastFix = Date.now();
+    try {
+      const m = await navigator.mediaDevices.getUserMedia(GUM), t = m.getAudioTracks()[0];
+      if (!on) { m.getTracks().forEach(x => x.stop()); return; }
+      if (!mic) { muted = false; rm?.presence({ mu: 0 }); } // 原本沒有麥克風，這次拿到了就直接打開
+      t.enabled = !muted; for (const c of pcs.values()) { const sd = c.pc.getSenders().find(x => !x.track || x.track.kind === 'audio'); try { await sd?.replaceTrack(t); } catch (e) { } }
+      mic?.getTracks().forEach(x => x.stop()); mic = m; myMeter = meter(mic); watchMic(); micBadAt = 0; setBad(false);
+    } catch (e) { if (byTap) say('還是拿不到麥克風。看看有沒有別的 App 正在用麥克風，或到瀏覽器設定裡允許'); }
+    finally { fixing = 0; }
+  }
+  function checkMic(now) {
+    if (!on || !mic) return;
+    if (micOk()) { micBadAt = 0; setBad(false); return; }
+    if (!micBadAt) micBadAt = Date.now();
+    if (now || Date.now() - micBadAt > 3000) { setBad(true); fixMic(); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && on && mic && !micOk()) fixMic(); }); // 從別的 App 或鎖屏回來
   function toggleMic() {
-    if (!mic) { say('沒有麥克風權限。可以在瀏覽器網址列旁邊開啟，再重新整理'); return; }
+    if (!mic) { fixMic(true); return; } // 沒有麥克風：再要一次
     muted = !muted; mic.getAudioTracks().forEach(t => t.enabled = !muted); rm?.presence({ mu: muted ? 1 : 0 }); draw();
   }
 
@@ -137,16 +161,17 @@
       if (b.classList.contains('btn')) b.classList.toggle('alt', live);
     }
     const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
-      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st === 'connected' ? (c.blocked ? '點一下開始聽' : c.noRx ? '收不到聲音' : sil ? '麥克風關著' : '') : '連線中';
+      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st !== 'connected' ? '連線中' : c.blocked ? '點一下開始聽' : sil ? '麥克風關著' : p.presence?.mx ? '他的麥克風停了' : c.noRx ? '收不到聲音' : '';
       return `<button class="vp${talk.has(k) ? ' on' : ''}${on && (hush.has(k) || bad || st !== 'connected') ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${icon(hush.has(k) || sil ? 'micoff' : 'mic')}<span>${esc(nameOf(k))}</span>${tip ? `<small>${tip}</small>` : ''}</button>`; };
-    const blocked = [...pcs.values()].some(c => c.blocked);
-    const h = !rm ? '' : ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}${blocked ? '<button class="btn sm" data-v="play">聽不到？點這裡開始播放</button>' : ''}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '';
+    const blocked = [...pcs.values()].some(c => c.blocked), mine = on && micBad ? '<button class="btn sm" data-v="remic">你的麥克風停了，點這裡重新開啟</button>' : '';
+    const h = !rm ? '' : mine + (ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}${blocked ? '<button class="btn sm" data-v="play">聽不到？點這裡開始播放</button>' : ''}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '');
     for (const el of document.querySelectorAll('[data-vp]')) if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = h; }
   }
   // 第一次按：要麥克風、加入語音；之後按：只開關麥克風，還是聽得到大家
   document.addEventListener('click', e => {
     if (on) unblock(); const b = e.target.closest('[data-v]'); if (!b || !rm) return; const v = b.dataset.v;
     if (v === 'mic') { if (!on) join(); else toggleMic(); }
+    else if (v === 'remic') fixMic(true);
     else if (v === 'hush') { const k = b.dataset.k; if (hush.has(k)) hush.delete(k); else hush.add(k); const c = pcs.get(k); if (c?.el) c.el.muted = hush.has(k); talk.delete(k); draw(); }
   });
 
@@ -165,6 +190,7 @@
     if (r && (!r.signal || !window.VOICE.ok)) r = null;
     if (r !== rm) { off(false); hush.clear(); rm = r; if (rm) { const at = rm; rm.onSignal((f, d) => hearSig(at, f, d)); } }
     if (rm && on) {
+      checkMic();
       const me = meId(), ps = inVoice(), t = Date.now();
       for (const k of [...pcs.keys()]) if (!ps.some(p => p.peer === k)) { close(k); fails.delete(k); retry.delete(k); }
       for (const p of ps) {
