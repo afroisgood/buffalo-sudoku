@@ -129,6 +129,7 @@ function openDlg(html, on = {}) {
   dlg.innerHTML = `<div class="stack">${html}</div>`; dlg.onclick = e => { const b = e.target.closest('[data-a]'); if (b) { if (on[b.dataset.a]?.(b) !== false) dlg.close(); } }; if (!dlg.open) dlg.showModal();
 }
 async function copy(t, b) { try { await navigator.clipboard.writeText(t); toast('已複製'); } catch (e) { toast('沒辦法自動複製，請長按文字自己複製'); const x = $('[data-copy]'); if (x) getSelection().selectAllChildren(x); } }
+let afterGo = null; // 換頁後要做的事，例如交卷答對後的通知
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
 const route = () => (location.hash.slice(1) || 'home').split('-')[0];
 const on = (map) => main.onclick = e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) map[b.dataset.a]?.(b); };
@@ -252,6 +253,10 @@ function note(d) {
   if (G.p[sel]) return; if (G.v[sel]) { toast('這格已經填了答案，先擦掉才能寫筆記'); return; }
   const i = sel; msg = ''; change(() => { G.n[i] ^= S.bit(d); });
 }
+/* 交卷答對：跳回比賽頁後馬上說清楚，不是只閃一下 */
+function rightDlg(t, err, wait) {
+  afterGo = () => openDlg(`${dogSit('happy')}<h2>全部正確，到終點了！</h2><p>總時間 ${clock(t)}${err ? `，中間退回 ${err} 次，每次加 10 秒` : '，一次就交對'}。${wait ? '其他人還在解，等大家都完成就會公布名次和答案。' : ''}</p><div class="row"><button class="btn" data-a="ok">${wait ? '看大家的進度' : '看名次和答案'}</button></div>`, { ok: () => { } });
+}
 /* 交卷：只說有沒有錯，不說在哪裡、有幾格。盤面沒改過就不能再交一次 */
 function submit() {
   if (G.done || !full(G) || G.rej === G.v.join()) return;
@@ -318,7 +323,7 @@ function finish() {
   st.games[G.id] = { k: G.kind, lv: G.lv, t, e: G.err, h: G.hints, ts: Date.now() };
   if (G.kind === 'daily' && !st.daily[G.date]) st.daily[G.date] = { t, e: G.err, h: G.hints, lv: G.lv };
   if (G.kind !== 'race') delete st.cur[G.kind];
-  if (G.kind === 'chal') { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(true); drawGame(); const c = G.code; G = null; race.code = c; toast('完成！'); go('race'); return; }
+  if (G.kind === 'chal') { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(true); drawGame(); const c = G.code; rightDlg(t, G.err, false); G = null; race.code = c; go('race'); return; }
   save(true); drawGame();
   if (G.kind === 'race') { raceDone(t); return; }
   const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0, dif = avg - t, n = streak(), lv = G.lv, day = G.kind === 'daily';
@@ -572,7 +577,7 @@ function startCount(r) {
   (function step() { if (tok !== counting) { el.remove(); return; } if (n) { el.innerHTML = `${dogHead(n === 1 ? 'happy' : 'ok')}<span>${n}</span>`; n--; setTimeout(step, 1000); } else { el.remove(); if (!race.rm) return; z.t0 = Date.now(); openGame(z); } })();
 }
 function raceProgress() { if (!G || G.kind !== 'race' || !race.rm) return; const tot = G.p.filter(x => !x).length, n = G.v.filter((x, i) => !G.p[i] && x).length; /* 只算填了幾格，不透露對錯 */ race.rm.presence({ pr: Math.round(n / tot * 100), e: G.err }); }
-function raceDone(t) { if (race.rm) race.rm.presence({ s: 'done', t, e: G.err, pr: 100, r: G.round }); if (G.round === 1 && !race.bot) { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(); } G = null; toast('到終點了！'); go('race'); }
+function raceDone(t) { if (race.rm) race.rm.presence({ s: 'done', t, e: G.err, pr: 100, r: G.round }); if (G.round === 1 && !race.bot) { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(); } const wait = !race.bot && runners().some(p => !p.me && !p.off && p.s === 'play' && p.r === race.round); rightDlg(t, G.err, wait); G = null; go('race'); }
 const lane = p => `<div class="lane ${p.off || p.s === 'quit' ? 'off' : ''}"><span class="nm"><span>${p.me ? '你' : esc(p.n)}</span></span><span class="pc">${p.off ? '離線' : p.s === 'quit' ? '退出' : p.s === 'done' ? clock(p.t) : p.pr === 100 ? '填滿了' : p.pr + '%'}</span>${dogRun(p.a, p.s === 'play' && !p.off).replace('<svg ', `<svg data-p="${p.pr}" `)}</div>`;
 function drawTrack(el = $('#trk')) {
   if (!el) return; const a = runners().filter(p => p.r === race.round && ['play', 'done', 'quit'].includes(p.s)), key = a.map(p => p.id + p.s + !!p.off).join();
@@ -641,6 +646,7 @@ function render() {
   const r = route(), V = { home: vHome, learn: vLearn, play: vPlay, game: vGame, sprint: vSprint, race: vRace, stats: vStats }; keyNum = null; Q = null; clearInterval(spT); gb = null;
   const k = r === 'game' ? (G && timed(G) ? 'race' : 'play') : r === 'sprint' ? 'play' : r; document.body.classList.toggle('ingame', r === 'game' && !!G); document.body.classList.toggle('racing', r === 'game' && !!G && timed(G)); $$('#nav a').forEach(a => a.dataset.k === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   (V[r] || vHome)(); syncVoice();
+  if (afterGo) { const f = afterGo; afterGo = null; f(); }
 }
 addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
 addEventListener('keydown', e => {
