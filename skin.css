@@ -62,7 +62,7 @@ body:has(.home){background-color:light-dark(#dba06a,#80564f)}
 .ends li{grid-template-columns:50px auto}.ends svg{width:50px}.ends li[data-k=f]{grid-template-columns:92px auto}.ends li[data-k=f] svg{width:92px}
 @media(max-width:820px){.ends li{grid-template-columns:42px auto}.ends svg{width:42px}.ends li[data-k=f]{grid-template-columns:72px auto}.ends li[data-k=f] svg{width:72px}}
 /* 語音：麥克風按鈕和名單（voice.js） */
-.tools [data-v=mic] span{word-break:keep-all}.btn[data-v=mic]{display:inline-flex;align-items:center;gap:6px}.btn[data-v=mic] svg{width:20px;height:20px}
+.tools [data-v=mic] span{word-break:keep-all}[data-v=mic][hidden]{display:none!important}.btn[data-v=mic]{display:inline-flex;align-items:center;gap:6px}.btn[data-v=mic] svg{width:20px;height:20px}
 [data-v=mic].talking{box-shadow:0 0 0 3px var(--teal)}.tools button[data-v=mic].live{background:var(--teal);color:var(--card)}
 .vpeers{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.vpeers:empty{display:none}.play .vpeers{margin-top:8px}
 .vp{font:inherit;font-family:var(--hand);font-weight:700;font-size:14.5px;color:var(--ink);background:var(--wall2);border:2px solid var(--ink);border-radius:var(--w2);padding:3px 10px;min-height:36px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
