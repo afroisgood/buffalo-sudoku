@@ -550,8 +550,8 @@ function vRace() { if (race.rm) { vRoom(); return; } if (race.code) { vChal(race
   const nm = $('#nm'); nm.value = st.name; if (hc && $('#cd')) $('#cd').value = hc; $('#cd')?.addEventListener('keydown', e => { if (e.key === 'Enter') join(); }); nm.oninput = () => { st.name = nm.value.trim().slice(0, 12); save(); };
   const need = () => { if (st.name) return true; nm.focus(); toast('先填一個名字，朋友才認得出你'); return false; };
   const join = () => { const c = cleanCode($('#cd').value); if (!c) { toast('挑戰碼是 5 個英文字母或數字，再核對一次'); $('#cd').focus(); return; } if (need()) enter(c); };
-  on({ mode: b => { race.mode = b.dataset.m; vRace(); }, who: b => { st.who = +b.dataset.w; save(); vRace(); }, lv: b => { race.lv = +b.dataset.l; $$('[data-a=lv]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === race.lv)); }, bn: b => { st.bot.n = +b.dataset.n; save(); $$('[data-a=bn]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.n)); }, bk: b => { st.bot.k = +b.dataset.n; save(); $$('[data-a=bk]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.k)); },
-    go: () => m === 'bot' ? startBots() : m === 'room' ? need() && enter(newCode(race.lv)) : join(), rejoin: () => { if (need()) { race.retry = ''; enter(lr); } }, old: b => { race.code = b.dataset.c; race.state = 'off'; render(); } });
+  on({ rejoin: () => { if (need()) { race.retry = ''; enter(lr); } }, mode: b => { race.mode = b.dataset.m; vRace(); }, who: b => { st.who = +b.dataset.w; save(); vRace(); }, lv: b => { race.lv = +b.dataset.l; $$('[data-a=lv]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === race.lv)); }, bn: b => { st.bot.n = +b.dataset.n; save(); $$('[data-a=bn]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.n)); }, bk: b => { st.bot.k = +b.dataset.n; save(); $$('[data-a=bk]', main).forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === st.bot.k)); },
+    go: () => m === 'bot' ? startBots() : m === 'room' ? need() && enter(newCode(race.lv)) : join(), old: b => { race.code = b.dataset.c; race.state = 'off'; render(); } });
   getRoom();
 }
 async function enter(code) {
@@ -560,7 +560,7 @@ async function enter(code) {
   if (!r) { race.state = 'none'; if (route() === 'race' && !race.rm) render(); return; }
   try {
     const rm = await r.join('xh-' + code.toLowerCase()); if (race.code !== code) { rm.leave(); return; }
-    race.rm = rm; race.state = 'on'; race.joined = Date.now(); st.room = { code, at: Date.now() }; save();
+    race.rm = rm; race.state = 'on'; race.joined = Date.now();
     race.nw = 1; rm.presence({ n: st.name, a: who(), s: 'lobby', pr: 0, e: 0, t: 0, r: 0, go: 0, nw: 1, j: race.joined, sn: knows(code) }); rm.onPeers(peersChanged, () => lost(code)); render(); setTimeout(settle, 1500, rm); setTimeout(settle, 4100, rm);
   } catch (e) { race.state = e && (e.code === 'limit_reached' || e.code === 'upstream_error') ? 'fail' : 'none'; if (race.code === code && route() === 'race') render(); }
 }
@@ -616,6 +616,7 @@ function drawTrack(el = $('#trk')) {
 }
 function vRoom() {
   if (!race.bot && location.hash !== '#race-' + race.code) { history.replaceState(null, '', '#race-' + race.code); race.hc = race.code; } // 重新整理或按上一頁還能回到這一間
+  if (!race.bot && (st.room?.code !== race.code || Date.now() - st.room.at > 60000)) { st.room = { code: race.code, at: Date.now() }; save(); } // 記住最後待過的房間，離開後還能回來
   if (race.bot) {
     main.innerHTML = `<div class="wrap page"><div class="row"><h1>和電腦對戰</h1><span>${LV[codeLv(race.code)]}，對手${BOTK[st.bot.k]}</span></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div></div></div></div>`;
     on({ leave: leaveRoom, back: () => openGame(G), start: () => startCount(race.round + 1) }); drawRoom(); return;
