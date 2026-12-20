@@ -579,7 +579,7 @@ function settle(rm) {
   if (Date.now() - race.joined > 4000) { race.nw = 0; rm.presence({ nw: 0 }); }
 }
 function lost(code) { if (race.code !== code) return; race.rm = null; race.state = 'fail'; toast('和房間的連線斷了'); if (route() === 'race') render(); }
-function leaveRoom() { counting++; race.retry = ''; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); syncVoice(); G = G && G.kind === 'race' ? null : G; go('race'); }
+function leaveRoom() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); syncVoice(); G = G && G.kind === 'race' ? null : G; go('race'); }
 const num = (x, a, b) => Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : a;
 function runners() {
   const now = {};
@@ -617,6 +617,7 @@ function drawTrack(el = $('#trk')) {
 function vRoom() {
   if (!race.bot && location.hash !== '#race-' + race.code) { history.replaceState(null, '', '#race-' + race.code); race.hc = race.code; } // 重新整理或按上一頁還能回到這一間
   if (!race.bot && (st.room?.code !== race.code || Date.now() - st.room.at > 60000)) { st.room = { code: race.code, at: Date.now() }; save(); } // 記住最後待過的房間，離開後還能回來
+  race.retry = ''; // 進得來就重置：之後再遇到「已滿」還能自動再試
   if (race.bot) {
     main.innerHTML = `<div class="wrap page"><div class="row"><h1>和電腦對戰</h1><span>${LV[codeLv(race.code)]}，對手${BOTK[st.bot.k]}</span></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div></div></div></div>`;
     on({ leave: leaveRoom, back: () => openGame(G), start: () => startCount(race.round + 1) }); drawRoom(); return;
