@@ -477,7 +477,12 @@ const OPEN = !!window.NET, MAX = 4; // OPEN：獨立網站版，不用登入就�
 const linkOf = c => location.href.split('#')[0] + '#race-' + c;
 let room, roomP = null;
 /* 語音只在獨立網站版、和真人同房時開放（voice.js） */
-const syncVoice = () => window.VOICE?.sync(OPEN && !race.bot ? race.rm : null); setInterval(syncVoice, 1000);
+const syncVoice = () => window.VOICE?.sync(OPEN && !race.bot ? voiceRoom(race.rm) : null); setInterval(syncVoice, 1000);
+/* 這台裝置的固定編號（和「同裝置重複」修正共用的約定：localStorage 'bfs-device'，12 個 a-z2-7）。被房主請出時用它擋住同一台裝置 */
+const DEVOK = /^[a-z2-7]{12}$/, deviceId = (() => { const mk = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => 'abcdefghijklmnopqrstuvwxyz234567'[x % 32]).join(''); try { let d = localStorage.getItem('bfs-device'); if (!DEVOK.test(d || '')) { d = mk(); localStorage.setItem('bfs-device', d); } return d; } catch (e) { return mk(); } })();
+const banKey = p => p.d || p.id, banned = p => !!race.ban && (race.ban.has(p.id) || !!p.d && race.ban.has(p.d)), BANOK = /^[\w-]{1,40}$/;
+/* 語音看到的房間：請出的人不在名單裡，他傳來的連線資訊也不收 */
+let vroom = null; const voiceRoom = rm => { if (!rm) return null; if (vroom?.rm !== rm) { const out = p => race.banIds?.has(p); vroom = { rm, peers: () => rm.peers().filter(p => p.isMe || !out(p.peer)), presence: q => rm.presence(q), signal: rm.signal && ((to, d) => { if (!out(to)) rm.signal(to, d); }), onSignal: h => rm.onSignal?.((f, d) => { if (!out(f)) h(f, d); }) }; } return vroom; };
 const getRoom = () => roomP || (roomP = (async () => { try { room = OPEN ? window.NET : window.claude?.use ? await claude.use('room') : null; } catch (e) { room = null; } return room; })());
 function addRes(code, r) { const a = st.chal[code] || (st.chal[code] = []); const i = a.findIndex(x => r.me ? x.me : !x.me && x.n === r.n); if (i < 0) a.push(r); else if (!r.me) a[i] = r; const ks = Object.keys(st.chal); if (ks.length > 40) delete st.chal[ks[0]]; }
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
@@ -554,13 +559,13 @@ function vRace() { if (race.rm) { vRoom(); return; } if (race.code) { vChal(race
   getRoom();
 }
 async function enter(code) {
-  Object.assign(race, { code, rm: null, bot: false, round: 0, wait: false, state: 'wait', last: {} }); render();
+  Object.assign(race, { code, rm: null, bot: false, round: 0, wait: false, state: 'wait', last: {}, ban: new Set(), banIds: new Set() }); render();
   const r = await getRoom(); if (race.code !== code) return;
   if (!r) { race.state = 'none'; if (route() === 'race' && !race.rm) render(); return; }
   try {
     const rm = await r.join('xh-' + code.toLowerCase()); if (race.code !== code) { rm.leave(); return; }
     race.rm = rm; race.state = 'on'; race.joined = Date.now();
-    race.nw = 1; rm.presence({ n: st.name, a: who(), s: 'lobby', pr: 0, e: 0, t: 0, r: 0, go: 0, nw: 1, j: race.joined, sn: knows(code) }); rm.onPeers(peersChanged, () => lost(code)); render(); setTimeout(settle, 1500, rm); setTimeout(settle, 4100, rm);
+    race.nw = 1; rm.presence({ n: st.name, a: who(), s: 'lobby', pr: 0, e: 0, t: 0, r: 0, go: 0, nw: 1, j: race.joined, sn: knows(code), d: deviceId }); rm.onPeers(peersChanged, () => lost(code)); render(); setTimeout(settle, 1500, rm); setTimeout(settle, 4100, rm);
   } catch (e) { race.state = e && (e.code === 'limit_reached' || e.code === 'upstream_error') ? 'fail' : 'none'; if (race.code === code && route() === 'race') render(); }
 }
 /* 第 1 局和挑戰碼是同一題：有人解過或看過答案，就從第 2 局的新題目開始 */
@@ -575,16 +580,29 @@ function settle(rm) {
 function lost(code) { if (race.code !== code) return; race.rm = null; race.state = 'fail'; toast('和房間的連線斷了'); if (route() === 'race') render(); }
 function leaveRoom() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, bot: false, code: '', state: 'off', last: {} }); syncVoice(); G = G && G.kind === 'race' ? null : G; go('race'); }
 const num = (x, a, b) => Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : a;
+/* 房主：還在房間、沒被請出的人裡最早進來的（排法和 settle 相同，剛進來的人排最後）。
+   房主把請出名單放在自己的狀態裡隨心跳重送；大家都記住這份名單，房主離開後由下一位接手繼續送 */
+const hostOf = a => a.filter(p => !p.off && !banned(p)).sort((x, y) => x.nw - y.nw || x.j - y.j || (x.id < y.id ? -1 : 1))[0];
+function banFrom(a) { if (!race.ban) return; for (let i = 0; i < 5; i++) { const h = hostOf(a); if (!h || h.me) return; const n = race.ban.size; h.k.forEach(x => race.ban.add(x)); if (race.ban.size === n) return; } }
+const amHost = () => !race.bot && !!race.rm && !!hostOf(runners())?.me;
+function kick(p) {
+  openDlg(`<h2>要把${esc(p.n)}請出房間嗎？</h2><p>他會馬上離開這個房間，之後也不能再進來。${p.s === 'play' ? '他這一局的成績不會列入。' : ''}</p><div class="row"><button class="btn" data-a="y">請出房間</button><button class="btn alt" data-a="n">取消</button></div>`, { y: () => { if (!race.rm || !amHost()) return; race.ban.add(p.d === deviceId ? p.id : banKey(p)); race.banIds.add(p.id); /* 同一台裝置的另一個分頁只擋那個分頁，不然會連自己一起擋掉 */ race.rm.presence({ k: [...race.ban] }); peersChanged(); }, n: () => { } });
+}
+function kickedOut() { counting++; race.rm?.leave(); Object.assign(race, { rm: null, state: 'kicked', last: {} }); syncVoice(); if (G && G.kind === 'race') G = null; if (dlg.open) dlg.close(); toast('你被房主請出房間了'); go('race'); }
 function runners() {
   const now = {};
-  for (const p of race.rm ? race.rm.peers() : []) if (p.kind !== 'agent') { const q = p.presence || {}; now[p.peer] = { id: p.peer, n: typeof q.n === 'string' && q.n.trim() ? q.n.trim().slice(0, 12) : '剛加入的人', a: Math.floor(num(q.a, 0, A.CH.length - 1)), s: String(q.s || ''), pr: num(q.pr, 0, 100), e: Math.floor(num(q.e, 0, 999)), v: 2, t: num(q.t, 0, 864e5), r: num(q.r, 0, 1e6), go: Math.floor(num(q.go, 0, 1e6)), nw: q.nw ? 1 : 0, sn: q.sn ? 1 : 0, j: num(q.j, 0, 1e14), me: p.sameTab }; }
-  for (const [k, v] of Object.entries(race.last)) if (!now[k] && v.r === race.round && ['play', 'done'].includes(v.s)) now[k] = { ...v, off: true };
+  for (const p of race.rm ? race.rm.peers() : []) if (p.kind !== 'agent') { const q = p.presence || {}; now[p.peer] = { id: p.peer, n: typeof q.n === 'string' && q.n.trim() ? q.n.trim().slice(0, 12) : '剛加入的人', a: Math.floor(num(q.a, 0, A.CH.length - 1)), s: String(q.s || ''), pr: num(q.pr, 0, 100), e: Math.floor(num(q.e, 0, 999)), v: 2, t: num(q.t, 0, 864e5), r: num(q.r, 0, 1e6), go: Math.floor(num(q.go, 0, 1e6)), nw: q.nw ? 1 : 0, sn: q.sn ? 1 : 0, j: num(q.j, 0, 1e14), me: p.sameTab, d: typeof q.d === 'string' && DEVOK.test(q.d) ? q.d : '', k: Array.isArray(q.k) ? q.k.slice(0, 40).filter(x => typeof x === 'string' && BANOK.test(x)) : [] }; }
+  if (!race.bot) banFrom(Object.values(now));
+  for (const p of Object.values(now)) if (!p.me && banned(p)) { race.banIds.add(p.id); delete now[p.id]; }
+  for (const [k, v] of Object.entries(race.last)) if (!now[k] && v.r === race.round && (['play', 'done'].includes(v.s) || v.kk)) now[k] = { ...v, off: true, ...(race.banIds?.has(k) ? { kk: true, s: 'quit' } : {}) }; // 被請出的人這一局不列名次
   race.last = now; return Object.values(now);
 }
 const rank = a => a.slice().sort((x, y) => (y.s === 'done') - (x.s === 'done') || (x.s === 'done' ? x.t - y.t : y.pr - x.pr));
 let counting = 0;
 function peersChanged() {
-  if (!race.rm) return; if (race.nw && Date.now() - race.joined > 1500) { settle(race.rm); if (!race.rm) return; } const a = runners(), go1 = Math.max(0, ...a.filter(p => !p.me && !p.off).map(p => p.go));
+  if (!race.rm) return; if (race.nw && Date.now() - race.joined > 1500) { settle(race.rm); if (!race.rm) return; } const a = runners();
+  if (!race.bot && race.ban) { const m = a.find(p => p.me); if (m && banned(m)) { kickedOut(); return; } if (hostOf(a)?.me && race.ban.size && m && m.k.length !== race.ban.size) race.rm.presence({ k: [...race.ban] }); }
+  const go1 = Math.max(0, ...a.filter(p => !p.me && !p.off).map(p => p.go));
   if (go1 > race.round && go1 <= race.round + 1000) {
     // 剛起跑的人進度是 0；已經跑到一半的局，晚到的人先旁觀
     if (a.some(p => !p.me && p.go === go1 && p.s === 'play' && p.pr === 0) && Date.now() - race.joined > 1500) startCount(go1);
@@ -602,7 +620,7 @@ function startCount(r) {
 }
 function raceProgress() { if (!G || G.kind !== 'race' || !race.rm) return; const tot = G.p.filter(x => !x).length, n = G.v.filter((x, i) => !G.p[i] && x).length; /* 只算填了幾格，不透露對錯 */ race.rm.presence({ pr: Math.round(n / tot * 100), e: G.err }); }
 function raceDone(t) { if (race.rm) race.rm.presence({ s: 'done', t, e: G.err, pr: 100, r: G.round }); if (G.round === 1 && !race.bot) { addRes(G.code, { n: st.name || '我', t, e: G.err, a: who(), v: 2, me: 1 }); save(); } const wait = !race.bot && runners().some(p => !p.me && !p.off && p.s === 'play' && p.r === race.round); rightDlg(t, G.err, wait); G = null; go('race'); }
-const lane = p => `<div class="lane ${p.off || p.s === 'quit' ? 'off' : ''}"><span class="nm"><span>${p.me ? '你' : esc(p.n)}</span></span><span class="pc">${p.off ? '離線' : p.s === 'quit' ? '退出' : p.s === 'done' ? clock(p.t) : p.pr === 100 ? '填滿了' : p.pr + '%'}</span>${dogRun(p.a, p.s === 'play' && !p.off).replace('<svg ', `<svg data-p="${p.pr}" `)}</div>`;
+const lane = p => `<div class="lane ${p.off || p.s === 'quit' ? 'off' : ''}"><span class="nm"><span>${p.me ? '你' : esc(p.n)}</span></span><span class="pc">${p.kk ? '請出' : p.off ? '離線' : p.s === 'quit' ? '退出' : p.s === 'done' ? clock(p.t) : p.pr === 100 ? '填滿了' : p.pr + '%'}</span>${dogRun(p.a, p.s === 'play' && !p.off).replace('<svg ', `<svg data-p="${p.pr}" `)}</div>`;
 function drawTrack(el = $('#trk')) {
   if (!el) return; const a = runners().filter(p => p.r === race.round && ['play', 'done', 'quit'].includes(p.s)), key = a.map(p => p.id + p.s + !!p.off).join();
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = `<div class="track">${a.map(lane).join('')}</div>`; }
@@ -614,15 +632,15 @@ function vRoom() {
     on({ leave: leaveRoom, back: () => openGame(G), start: () => startCount(race.round + 1) }); drawRoom(); return;
   }
   main.innerHTML = `<div class="wrap page"><div class="row"><h1>房間 ${race.code}</h1><span>${LV[codeLv(race.code)]}</span><button class="btn alt sm" data-a="leave" style="margin-left:auto">離開房間</button></div><div class="two"><div class="stack" id="rl"></div><div class="stack"><div id="ans"></div>${OPEN && window.VOICE?.ok ? `<div class="card stack"><h2>語音聊天</h2><p>打開麥克風就能和房間裡的人說話，比賽中也能從盤面下方的工具列開關。</p><div class="row"><button class="btn" data-v="mic"></button></div><div class="vpeers" data-vp></div><p class="mute">語音是玩家之間直接連線，同房的人會知道你的網路位址。不認識的人進來時，點他的名字就能把他靜音。</p></div>` : ''}<div class="card stack">${OPEN ? `<h2>找朋友進來</h2><p>把連結傳給朋友，打開、填名字就能加入，不用登入。也可以請他們輸入挑戰碼 <b style="font-weight:400;font-size:24px">${race.code}</b>。</p><p data-copy style="overflow-wrap:anywhere">${esc(linkOf(race.code))}</p><div class="row"><button class="btn" data-a="cl">複製連結</button></div><p class="mute">連線會經過公開的免費傳訊服務，名字請用暱稱。</p>` : `<h2>找朋友進來</h2><p>請朋友打開這個網站，到「比賽」輸入挑戰碼 <b style="font-weight:400;font-size:24px" data-copy>${race.code}</b>。</p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button><claude-share hidden><button class="btn alt sm">邀請朋友開啟網站</button></claude-share></div><p class="mute">要同時開賽，朋友必須是你邀請、並登入 Claude 的人。其他人可以用同一個碼自己計時，再交換成績碼。</p>`}</div><div id="trk"></div></div></div></div>`;
-  on({ leave: leaveRoom, back: () => openGame(G), cp: () => copy(race.code), cl: () => copy(linkOf(race.code)), ready: () => { const m = runners().find(p => p.me); race.rm.presence({ s: m && m.s === 'ready' ? 'lobby' : 'ready' }); drawRoom(); }, start: () => { const a = runners().filter(p => !p.off); startCount(Math.max(race.round, ...a.map(p => p.go), ...a.map(p => p.sn)) + 1); }, solo: () => vChal(race.code, true) });
+  on({ leave: leaveRoom, back: () => openGame(G), cp: () => copy(race.code), cl: () => copy(linkOf(race.code)), ready: () => { const m = runners().find(p => p.me); race.rm.presence({ s: m && m.s === 'ready' ? 'lobby' : 'ready' }); drawRoom(); }, start: () => { const a = runners().filter(p => !p.off); startCount(Math.max(race.round, ...a.map(p => p.go), ...a.map(p => p.sn)) + 1); }, solo: () => vChal(race.code, true), kick: b => { const p = runners().find(x => x.id === b.dataset.p && !x.off); if (p && !p.me) kick(p); } });
   drawRoom();
 }
 function drawRoom() {
-  const el = $('#rl'); if (!el || !race.rm) return; const all = runners(), here = all.filter(p => !p.off), me = here.find(p => p.me) || { s: 'lobby' }, playing = here.some(p => p.s === 'play' && p.r === race.round), fin = all.filter(p => p.r === race.round && race.round && ['play', 'done', 'quit'].includes(p.s)), ready = here.filter(p => p.s === 'ready').length, can = here.length > 1 && ready === here.length;
+  const el = $('#rl'); if (!el || !race.rm) return; const all = runners(), here = all.filter(p => !p.off), me = here.find(p => p.me) || { s: 'lobby' }, playing = here.some(p => p.s === 'play' && p.r === race.round), fin = all.filter(p => p.r === race.round && race.round && ['play', 'done', 'quit'].includes(p.s)), ready = here.filter(p => p.s === 'ready').length, host = !race.bot && hostOf(all)?.me, can = here.length > 1 && ready === here.length;
   const ST = { lobby: '還沒準備', ready: '準備好了', play: '解題中', done: '跑完了', quit: '已退出' };
   const board = G && G.kind === 'race' && !G.done ? '<button class="btn" data-a="back">回到盤面</button>' : '';
-  const html = `${fin.length ? `${!playing ? endLines(me.s === 'quit' ? 'quit' : !fin.some(p => p.me) ? 'watch' : rank(fin)[0].me ? 'win' : 'lose', race.code + race.round) : ''}<h2>${playing ? `第 ${race.round} 局進行中` : `第 ${race.round} 局結果`}</h2><ul class="who">${rank(fin).map((p, i) => `<li>${p.s === 'done' ? `<span style="font-size:24px;width:1.200em;text-align:center">${i + 1}</span>` : ''}${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me && !race.bot ? '（你）' : ''}</span><span class="r">${p.s === 'done' ? `${clock(p.t)}${back(p)}` : p.off ? '離線' : p.s === 'quit' ? '退出' : p.pr + '%'}</span></li>`).join('')}</ul>` : ''}
-  ${race.bot ? `<div class="row">${board || (playing ? '' : '<button class="btn" data-a="start">再來一局</button><button class="btn alt" data-a="leave">換對手或難度</button>')}</div>` : `<h2>${fin.length ? '下一局' : `房間裡有 ${here.length} 人，最多 ${MAX} 人`}</h2><ul class="who">${here.map(p => `<li>${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me ? '（你）' : ''}</span><span class="r">${playing || p.s === 'ready' ? ST[p.s] || '剛加入' : ST.lobby}</span></li>`).join('')}</ul>
+  const html = `${fin.length ? `${!playing ? endLines(me.s === 'quit' ? 'quit' : !fin.some(p => p.me) ? 'watch' : rank(fin)[0].me ? 'win' : 'lose', race.code + race.round) : ''}<h2>${playing ? `第 ${race.round} 局進行中` : `第 ${race.round} 局結果`}</h2><ul class="who">${rank(fin).map((p, i) => `<li>${p.s === 'done' ? `<span style="font-size:24px;width:1.200em;text-align:center">${i + 1}</span>` : ''}${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me && !race.bot ? '（你）' : ''}</span><span class="r">${p.kk ? '請出' : p.s === 'done' ? `${clock(p.t)}${back(p)}` : p.off ? '離線' : p.s === 'quit' ? '退出' : p.pr + '%'}</span></li>`).join('')}</ul>` : ''}
+  ${race.bot ? `<div class="row">${board || (playing ? '' : '<button class="btn" data-a="start">再來一局</button><button class="btn alt" data-a="leave">換對手或難度</button>')}</div>` : `<h2>${fin.length ? '下一局' : `房間裡有 ${here.length} 人，最多 ${MAX} 人`}</h2><ul class="who">${here.map(p => `<li>${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me ? '（你）' : ''}</span><span class="r">${playing || p.s === 'ready' ? ST[p.s] || '剛加入' : ST.lobby}</span>${host && !p.me ? `<button class="btn alt sm" data-a="kick" data-p="${esc(p.id)}" aria-label="把${esc(p.n)}請出房間">請出</button>` : ''}</li>`).join('')}</ul>${host && here.length > 1 ? '<p class="mute">你是房主，可以把不認識的人請出房間。</p>' : ''}
   ${race.wait && playing ? '<p>這一局已經開始了，先看大家跑，下一局一起。</p>' : here.length < 2 ? '<p>至少要兩個人才能同時開賽。等朋友的時候，可以先自己解這一題。</p>' : ''}
   <div class="row">${board}${playing ? '' : `<button class="btn ${me.s === 'ready' ? 'alt' : ''}" data-a="ready">${me.s === 'ready' ? '取消準備' : fin.length ? '再來一局' : '準備好了'}</button>`}${can && !playing ? '<button class="btn" data-a="start">全員到齊，開始</button>' : ''}${here.length < 2 ? '<button class="btn alt" data-a="solo">自己先挑戰</button>' : ''}</div>${here.length > 1 && !can && !playing ? `<p class="mute">每個人都按「準備好了」，就可以開始。目前 ${ready}/${here.length}。</p>` : ''}`}`;
   if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; }
@@ -639,9 +657,9 @@ function vChal(code, solo) {
   const a = (st.chal[code] || []).slice().sort((x, y) => x.t - y.t), mine = a.find(x => x.me), seen = mine || st.gave?.[code], cur = st.cur.chal && st.cur.chal.code === code ? st.cur.chal : null;
   const share = mine && `我用 ${clock(mine.t)} 解完巴福柔數獨挑戰 ${code}（${LV[codeLv(code)]}）。${OPEN ? `打開 ${linkOf(code)} 來比比看` : '輸入同一個挑戰碼來比比看'}。成績碼：${resCode(code, mine)}`;
   main.innerHTML = `<div class="wrap page"><div class="row"><h1>挑戰 ${code}</h1><span>${LV[codeLv(code)]}</span><button class="btn alt sm" data-a="back" style="margin-left:auto">回比賽</button></div>
-  ${race.state === 'wait' ? '<p role="status">正在連到房間…不想等的話，可以先自己解。</p>' : race.state === 'none' ? '<p>這裡沒辦法同時開賽，因為你還沒登入 Claude，或不是受邀的人。你可以自己計時解同一題，再和朋友交換成績碼。</p>' : race.state === 'full' ? `<p>這個房間已經有 ${MAX} 個人了。你可以自己計時解同一題，或回比賽開一間新的。</p>` : race.state === 'fail' ? `<p>連不上房間。再試一次，或先自己計時解同一題。${OPEN ? '公司或學校的網路有時會擋連線，可以改用手機網路試試。' : ''}</p>` : ''}
+  ${race.state === 'wait' ? '<p role="status">正在連到房間…不想等的話，可以先自己解。</p>' : race.state === 'none' ? '<p>這裡沒辦法同時開賽，因為你還沒登入 Claude，或不是受邀的人。你可以自己計時解同一題，再和朋友交換成績碼。</p>' : race.state === 'full' ? `<p>這個房間已經有 ${MAX} 個人了。你可以自己計時解同一題，或回比賽開一間新的。</p>` : race.state === 'kicked' ? '<p>你已被房主請出這個房間，不能再進去。你還是可以自己計時解同一題。</p>' : race.state === 'fail' ? `<p>連不上房間。再試一次，或先自己計時解同一題。${OPEN ? '公司或學校的網路有時會擋連線，可以改用手機網路試試。' : ''}</p>` : ''}
   <div class="two"><div class="stack">${a.length ? `<ul class="who">${a.map((p, i) => `<li><span style="font-size:24px;width:1.200em;text-align:center">${i + 1}</span>${dogRun(p.a)}<span class="n">${esc(p.n)}${p.me ? '（你）' : ''}</span><span class="r">${clock(p.t)}${back(p)}</span></li>`).join('')}</ul>` : `<div class="bub">${dogHead('ok')}<div class="tx"><p>按下開始就計時，中途不能暫停。沒有提示，也不會告訴你哪裡填錯。填滿後交卷，有錯一次加 10 秒。</p></div></div>`}
-  <div class="row"><button class="btn ${seen ? 'alt' : ''}" data-a="go">${cur ? '繼續挑戰' : seen ? '再解一次（不計成績）' : '開始挑戰'}</button><button class="btn alt" data-a="room">${race.state === 'fail' ? '再連一次房間' : '進房間同時開賽'}</button></div><div id="ans"></div></div>
+  <div class="row"><button class="btn ${seen ? 'alt' : ''}" data-a="go">${cur ? '繼續挑戰' : seen ? '再解一次（不計成績）' : '開始挑戰'}</button>${race.state === 'kicked' ? '' : `<button class="btn alt" data-a="room">${race.state === 'fail' ? '再連一次房間' : '進房間同時開賽'}</button>`}</div><div id="ans"></div></div>
   <div class="card stack">${mine ? `<h2>傳給朋友</h2><p data-copy style="overflow-wrap:anywhere">${esc(share)}</p><div class="row"><button class="btn" data-a="cp">複製</button></div>` : `<h2>傳給朋友</h2><p>挑戰碼 <span data-copy style="font-size:26px">${code}</span></p><div class="row"><button class="btn alt sm" data-a="cp">複製挑戰碼</button></div>`}<label class="f" for="rc">貼上朋友的成績碼<textarea id="rc" rows="2"></textarea></label><div class="row"><button class="btn alt" data-a="add">加入排名</button></div></div></div></div>`;
   if (seen && !cur) showAns(code + ':1', '答案');
   on({ back: () => { race.code = ''; race.state = 'off'; go('race'); }, go: () => { if (cur) { openGame(cur); return; } if (seen) { openGame(newGame('free', codeLv(code), code + ':1')); return; } openGame(newGame('chal', codeLv(code), code + ':1', { code, t0: Date.now() })); }, room: () => { if (!st.name) { race.code = ''; render(); toast('先填一個名字，朋友才認得出你'); $('#nm').focus(); return; } if (race.state === 'none') roomP = null; enter(code); }, cp: () => copy(share || code), add: () => { const r = readRes($('#rc').value), ok = r.filter(x => x.code === code); if (!ok.length) { toast(r.length ? `這是挑戰 ${r[0].code} 的成績，不是這一題` : '讀不到成績碼，請把整段訊息貼上'); return; } ok.forEach(x => addRes(code, x.r)); save(); vChal(code); } });
