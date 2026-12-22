@@ -549,6 +549,7 @@ function botRoom(n, k) {
       Object.assign(me, q);
       if (q.go) { t0 = Date.now() + 3000; for (const b of bots) { b.plan = botPlan(codeLv(race.code), race.code + ':' + q.go, k); Object.assign(b.p, { s: 'play', r: q.go, pr: 0, e: 0, t: 0 }); } stop(); tm = setInterval(step, 400); fire(); }
       else if (q.s === 'done' || q.s === 'quit') setTimeout(step, 0, true); // 你結束後不用等，直接算出電腦的成績
+      else if ('pr' in q) setTimeout(fire); // 自己填了一格就更新賽道，不用等電腦前進
     }
   };
 }
