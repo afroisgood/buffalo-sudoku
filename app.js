@@ -227,6 +227,31 @@ setInterval(watch, 1000);
 function stampBox(i) {
   const b = S.BOX(i), e = $('.sheet .rel'); if (!e) return; const d = document.createElement('div'); d.className = 'stamp'; d.style.left = (b % 3) * 33.3 + 3.6 + '%'; d.style.top = Math.floor(b / 3) * 33.3 + 3.6 + '%'; d.innerHTML = PAW(''); e.append(d); setTimeout(() => d.remove(), 1750); talk('box');
 }
+/* 對戰的連鎖效果：填滿一列、一行、一宮，或某個數字滿 9 個。
+   只看填滿了沒，不看對錯，所以不會洩漏答案；同一項一局只演一次（記在 G.fx），擦掉重填不會再演 */
+function chain(i) {
+  if (full(G)) return; const e = $('.sheet .rel'); if (!e) return;
+  const r = S.ROW(i), c = S.COL(i), b = S.BOX(i), d = G.v[i], all = u => S.UNITS[u].every(j => G.v[j]), ds = G.v.flatMap((x, j) => x === d ? [j] : []), fx = G.fx = G.fx || {}, hit = [];
+  for (const [k, id, ok] of [['b', b, all(18 + b)], ['r', r, all(r)], ['c', c, all(9 + c)], ['d', d, ds.length === 9]]) if (ok && !fx[k + id]) { fx[k + id] = 1; hit.push(k); }
+  if (!hit.length) return;
+  if (reduced) { // 不要動態效果的人：只讓填滿的格子短暫變色
+    const on = new Set(hit.flatMap(k => k === 'd' ? ds : S.UNITS[k === 'r' ? r : k === 'c' ? 9 + c : 18 + b])); on.forEach(j => gb.c[j].animate([{ background: 'var(--mint)' }, { background: 'var(--mint)' }], 900));
+    if (hit.includes('b')) talk('box'); return;
+  }
+  let L = $('.fx', e); if (!L) { L = document.createElement('div'); L.className = 'fx'; L.setAttribute('aria-hidden', 'true'); e.append(L); }
+  const cells = gb.c, add = (cls, css, html, ms, to = L) => { const x = document.createElement('div'); x.className = cls; x.style.cssText = css; x.innerHTML = html; to.append(x); setTimeout(() => x.remove(), ms); return x; };
+  const hop = (j, t, big) => cells[j].animate([{ transform: 'none' }, { transform: `translateY(-${big ? 22 : 10}%) scale(${big ? 1.28 : 1.1})`, background: 'var(--wall2)', offset: .4 }, { transform: 'none' }], { duration: big ? 420 : 300, delay: t, easing: 'ease-out' });
+  const dash = (row, n, t) => {
+    const D = 800, W = L.clientWidth, at = x => row ? `translateX(${x * W}px)` : `translateY(${x * W}px) rotate(90deg)`;
+    add('fxdog', row ? `top:${n * 11.11 - 1.5}%;left:0` : `left:${n * 11.11 - 3}%;top:0`, dogRun(who(), true), t + D).animate([{ transform: at(-.18) }, { transform: at(1.02) }], { duration: D, delay: t, fill: 'both' });
+    for (let j = 0; j < 9; j++) {
+      const w = t + D * (.12 + j * .095); hop(row ? n * 9 + j : j * 9 + n, w);
+      add('fxpaw', row ? `left:${j * 11.11 + 3.3}%;top:${n * 11.11 + 6.2}%;rotate:90deg` : `left:${n * 11.11 + 6}%;top:${j * 11.11 + 3.3}%;rotate:180deg`, PAW(''), w + 720).animate([{ opacity: 0 }, { opacity: .75, offset: .15 }, { opacity: 0 }], { duration: 700, delay: w });
+    }
+  };
+  hit.forEach((k, n) => { const t = 80 + n * 130; if (k === 'b') stampBox(i); else if (k === 'd') ds.forEach(j => hop(j, t + S.ROW(j) * 35, true)); else dash(k === 'r', k === 'r' ? r : c, t); });
+  if (hit.length > 1) { $('.fxtag')?.remove(); const a = 'translate(-50%,-50%) '; add('fxtag', '', ['二連！', '三連！', '四連！'][hit.length - 2], 1400, e.parentNode).animate([{ transform: a + 'scale(.3) rotate(-10deg)', opacity: 0 }, { transform: a + 'scale(1.12) rotate(-5deg)', opacity: 1, offset: .25 }, { transform: a + 'scale(1) rotate(-5deg)', opacity: 1, offset: .75 }, { transform: a + 'scale(1) rotate(-5deg)', opacity: 0 }], { duration: 900, delay: 450, fill: 'both' }); }
+}
 const endLines = (ev, key) => { if (!race.end || race.end.key !== key) race.end = { key, l: pick(TK.END[ev]) }; return `<ul class="ends">${race.end.l.map(l => { const [k, x] = turn(l); return `<li data-k="${k}">${A.bust(TK.WHO[k], ev === 'win' ? 'happy' : 'ok')}<p>${x}</p></li>`; }).join('')}</ul>`; };
 const snap = () => [G.v.slice(), G.n.slice(), G.auto];
 function change(f) { act = Date.now();  const s = snap(); f(); G.hist.push(s); if (G.hist.length > 120) G.hist.shift(); G.fut = []; H = null; drawGame(); persist(); }
@@ -243,7 +268,7 @@ function put(d) {
   change(() => { G.v[i] = d; G.n[i] = 0; if (!bad || !strict()) S.PEERS[i].forEach(j => G.n[j] &= ~S.bit(d)); });
   if ((t || !bad) && !reduced) { const c = gb.c[i]; c.classList.add('pop'); setTimeout(() => c.classList.remove('pop'), 240); }
   if (G.kind === 'race') raceProgress();
-  const bx = S.UNITS[18 + S.BOX(i)]; if (!was && bx.every(j => G.v[j]) && (t || bx.every(j => G.v[j] === G.sol[j])) && !full(G)) stampBox(i);
+  const bx = S.UNITS[18 + S.BOX(i)]; if (G.kind === 'race') chain(i); else if (!was && bx.every(j => G.v[j]) && (t || bx.every(j => G.v[j] === G.sol[j])) && !full(G)) stampBox(i);
   if (t && !was && full(G)) talk('full', 1);
   if (!t && full(G)) { if (G.v.every((x, k) => x === G.sol[k])) finish(); else say(`填滿了，但有 ${G.v.filter((x, k) => x !== G.sol[k]).length} 格不對。按「檢查」看看是哪幾格。`); }
 }
