@@ -32,6 +32,9 @@ body.ingame{background-color:var(--desk);background-image:repeating-linear-gradi
 .sheet .st{font-size:17px;font-weight:700}.sheet .tm{font-family:"Patrick Hand",var(--hand);font-size:32px}
 .side .ck{background:var(--card);padding:0 12px 0 8px;border-radius:var(--w2)}.ingame .side{padding-top:0}
 .stamp{position:absolute;z-index:1;width:26%;pointer-events:none;color:var(--red);animation:stamp 1.7s both}.stamp svg{width:100%;display:block}@keyframes stamp{0%{opacity:0;transform:scale(2) rotate(-20deg)}14%{opacity:.85;transform:scale(.92) rotate(-12deg)}22%{transform:scale(1) rotate(-12deg)}70%{opacity:.7;transform:rotate(-12deg)}100%{opacity:0;transform:rotate(-12deg)}}
+/* 對戰連鎖效果 */
+.fx{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}.fxdog{position:absolute;width:17%}.fxdog svg,.fxpaw svg{display:block;width:100%}.fxpaw{position:absolute;width:4.5%;color:var(--red);opacity:0}
+.fxtag{position:absolute;left:52%;top:38px;z-index:3;pointer-events:none;font:700 clamp(24px,5vw,34px)/1 var(--hand);background:var(--card);color:var(--red);border:3px solid var(--ink);border-radius:var(--w3);padding:.25em .6em;white-space:nowrap}
 /* 觀眾席 */
 .crew{display:grid;gap:10px}.crew .say{background:var(--card);border:2.5px solid var(--ink);border-radius:var(--w3);padding:10px 16px;min-height:54px;font-size:18px;line-height:1.4;position:relative;margin:0;display:flex;align-items:center}
 .crew .say::after{content:"";position:absolute;bottom:-11px;left:var(--tail,50%);width:18px;height:18px;background:var(--card);border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:translateX(-50%) rotate(45deg) skew(12deg,12deg)}
