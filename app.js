@@ -92,13 +92,30 @@ const isPlace = t => S.ORDER.indexOf(t) < 4;
 
 /* ---------- 盤面元件 ---------- */
 class Board {
-  constructor(el, tap, label = '數獨盤面') {
+  constructor(el, tap, label = '數獨盤面', drag = null) {
     el.classList.add('bd'); el.innerHTML = `<div role="group" aria-label="${label}"></div>`; this.k = []; this.el = el;
     this.c = [...Array(81).keys()].map(i => {
       const b = document.createElement('button'); b.type = 'button'; b.tabIndex = i ? -1 : 0; b._i = i;
       b.base = 'c' + (i % 9 === 8 ? ' r9' : i % 3 === 2 ? ' r3' : '') + (i > 71 ? ' b9' : S.ROW(i) % 3 === 2 ? ' b3' : ''); b.style.cssText = `--ro:${(i * 37) % 13 - 6}deg;--dx:${((i * 29) % 9 - 4) / 3}px;--dy:${((i * 17) % 7 - 3) / 3}px`; el.firstChild.append(b); return b;
     });
-    if (tap) el.addEventListener('click', e => { const b = e.target.closest('.c'); if (b) tap(b._i); }); else this.c.forEach(b => { b.tabIndex = -1; b.disabled = true; b.style.cursor = 'default'; });
+    if (tap) el.addEventListener('click', e => { if (this.slid && e.detail) { this.slid = false; return; } const b = e.target.closest('.c'); if (b) tap(b._i, e); }); else this.c.forEach(b => { b.tabIndex = -1; b.disabled = true; b.style.cursor = 'default'; });
+    if (drag) this.slide(drag, tap);
+  }
+  /* 按住滑過好幾格。要真的滑進別格才算，手抖一下仍然是點一格；滑太快時把中間的格子補上 */
+  slide({ ok, start, over }, tap) {
+    const el = this.el, at = e => { const r = el.firstChild.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 9, (e.clientY - r.top) / r.height * 9]; };
+    const cell = (x, y) => x >= 0 && x < 9 && y >= 0 && y < 9 ? Math.floor(y) * 9 + Math.floor(x) : -1; let d = null;
+    el.addEventListener('pointerdown', e => { if (!e.isPrimary) return; this.slid = false; d = e.button === 0 && ok(e) ? { p: at(e), i: -1, go: false } : null; });
+    el.addEventListener('pointermove', e => {
+      if (!d || !e.isPrimary) return; if (!(e.buttons & 1) || !ok(e)) { d = null; return; }
+      const [a, b] = d.p, [x, y] = at(e), len = Math.hypot(x - a, y - b);
+      if (!d.go) { if (len < .3 || cell(x, y) === cell(a, b)) return; d.go = this.slid = true; el.setPointerCapture(e.pointerId); start(e); }
+      const n = Math.ceil(len * 4) || 1, l = []; for (let k = 0; k <= n; k++) { const i = cell(a + (x - a) * k / n, b + (y - b) * k / n); if (i >= 0 && i !== d.i) l.push(d.i = i); }
+      d.p = [x, y]; if (l.length) over(l);
+    });
+    // 觸控滑完後，瀏覽器會吞掉緊接著的第一下 click，所以手指放開就算點到，後面若還有 click 就略過
+    el.addEventListener('pointerup', e => { if (!e.isPrimary) return; const i = d && !d.go && e.pointerType !== 'mouse' ? cell(...d.p) : -1; d = null; if (i >= 0) { this.slid = true; tap(i, e); } });
+    el.addEventListener('pointercancel', e => { if (e.isPrimary) d = null; });
   }
   draw({ v, p, n, cls = () => '', nc = () => '', focus = -1 }) {
     this.c.forEach((b, i) => {
@@ -106,7 +123,7 @@ class Board {
       if (this.k[i] !== key) {
         this.k[i] = key; b.className = cl;
         if (v[i]) { if (p && p[i]) b.textContent = v[i]; else b.innerHTML = `<i>${v[i]}</i>`; } else if (n && n[i]) b.innerHTML = '<span class="nt">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => n[i] & S.bit(d) ? `<b class="${nc(i, d)}">${d}</b>` : '<b></b>').join('') + '</span>'; else b.textContent = '';
-        b.setAttribute('aria-label', S.cname(i) + '，' + (v[i] ? v[i] : n && n[i] ? '筆記 ' + S.digits(n[i]).join(' ') : '空格'));
+        b.setAttribute('aria-label', S.cname(i) + '，' + (v[i] ? v[i] : n && n[i] ? '筆記 ' + S.digits(n[i]).join(' ') : '空格') + (/ mu\b/.test(cl) ? '，已選取' : ''));
       }
       if (focus >= 0) b.tabIndex = i === focus ? 0 : -1;
     });
@@ -174,12 +191,23 @@ function startDaily(day) { const c = st.cur.daily; openGame(c && c.date === day 
 /* ---------- 解題畫面 ---------- */
 let G = null, sel = -1, paused = false, H = null, gb = null, last = 0;
 const timed = g => g.kind === 'race' || g.kind === 'chal';
-function openGame(g) { G = g; msg = ''; sel = -1; paused = false; H = null; last = Date.now(); if (g.kind !== 'race') { st.cur[g.kind] = g; save(); } go('game'); }
+/* 多選：multi 放選到的空格，sel 是最後選的那格，一定在裡面；many 是「多選」按鈕有沒有打開。選不到 2 格時和平常一樣 */
+const multi = new Set(); let many = false;
+const isMany = () => multi.size > 1, unpick = () => { multi.clear(); many = false; };
+const seed = () => { if (!multi.size && sel >= 0 && !G.v[sel]) multi.add(sel); }; // 原本選著的那格也算進去
+const pickAll = a => a.forEach(i => { if (!G.v[i]) { multi.add(i); sel = i; } });
+function pickOne(i) { if (G.v[i]) { toast('多選只能選空格'); return; } seed(); if (multi.delete(i)) { if (sel === i) sel = [...multi].pop() ?? -1; } else { multi.add(i); sel = i; } }
+function manyTip() {
+  const m = matchMedia('(pointer:coarse)').matches ? '點格子，或用手指滑過去，選好再按數字。' : '在盤面上按住滑鼠滑過去，或一格一格點，選好再按數字。' + (timed(G) ? '' : '下次不開「多選」，直接按住滑過去也可以。');
+  if (H) toast(m); else say(m);
+}
+function setMany(v) { if (paused || G.done) return; many = v; if (v) manyTip(); else { multi.clear(); if (/^(點格子|在盤面)/.test(msg)) msg = ''; } drawGame(); }
+function openGame(g) { G = g; msg = ''; sel = -1; unpick(); paused = false; H = null; last = Date.now(); if (g.kind !== 'race') { st.cur[g.kind] = g; save(); } go('game'); }
 const notesOn = () => st.opt.note !== false; // 筆記開關：關掉只是收起來，寫過的內容留著
 const full = g => g.v.every(Boolean);
 const KIND = g => g.kind === 'daily' ? '每日一題' : g.kind === 'race' ? `第 ${g.round} 局` : g.kind === 'chal' ? `挑戰 ${g.code}` : '自由練習';
 function padHTML() { return `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="d" data-d="${d}" aria-label="填 ${d}">${d}<small></small></button>`).join('')}</div>`; }
-const npadHTML = () => `<div class="npad" id="npad" role="group" aria-label="筆記">${IC.note}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="n" data-d="${d}" aria-label="筆記 ${d}">${d}</button>`).join('')}</div>`;
+const npadHTML = () => `<div class="npad" id="npad" role="group" aria-label="筆記"><button class="many" data-a="many" id="bmany" aria-pressed="false">${IC.note}<span>多選</span></button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="n" data-d="${d}" aria-label="筆記 ${d}">${d}</button>`).join('')}</div>`;
 function vGame() {
   if (!G) { go('play'); return; }
   const t = timed(G);
@@ -187,11 +215,16 @@ function vGame() {
   <div class="side" id="side">${crewHTML()}<div class="bub" id="bub"></div>${padHTML()}<div class="tools">
   ${t ? `<button data-a="quit">${IC.race}退出</button>` : ''}${G.kind === 'race' ? '<button data-v="mic" hidden></button>' : ''}<button data-a="del">${IC.del}擦掉</button><button data-a="undo" id="bundo">${IC.undo}復原</button><button data-a="redo" id="bredo">${IC.redo}重做</button>${t ? `<button data-a="sub" id="bsub">${IC.ok}交卷</button>` : `<button data-a="hint">${IC.hint}提示</button>`}</div>${G.kind === 'race' ? '<div class="vpeers" data-vp></div>' : ''}
   <div class="row"><label class="row ck"><input type="checkbox" id="onote" ${notesOn() ? 'checked' : ''}>使用筆記</label>${t ? '' : `<button class="btn alt sm" data-a="auto" id="bauto">一鍵填筆記</button><button class="btn alt sm" data-a="check">檢查</button><label class="row ck"><input type="checkbox" id="oerr" ${st.opt.err ? 'checked' : ''}>填錯馬上告訴我</label>`}<label class="row ck"><input type="checkbox" id="otalk" ${talkOn() ? 'checked' : ''}>三隻可以講話</label></div></div></div></div>`;
-  gb = new Board($('#bd'), i => { if (paused || G.done) return; act = Date.now(); sel = i; drawGame(); });
+  gb = new Board($('#bd'), (i, e) => { if (paused || G.done) return; act = Date.now(); if (notesOn() && (many || e.ctrlKey || e.metaKey)) pickOne(i); else { multi.clear(); sel = i; } drawGame(); }, undefined, {
+    // 觸控要先打開「多選」才能滑著選，不然手指放在盤面上就捲不動頁面
+    ok: e => notesOn() && !paused && !G.done && (many || e.pointerType === 'mouse'),
+    start: e => { if (many || e.ctrlKey || e.metaKey) seed(); else { multi.clear(); sel = -1; } },
+    over: a => { act = Date.now(); pickAll(a); drawGame(); }
+  });
   const o = $('#oerr'); if (o) o.onchange = () => { st.opt.err = o.checked; save(); drawGame(); };
   $('#otalk').onchange = e => { st.opt.talk = e.target.checked; save(); if (!talkOn()) hush(); $('#crew').hidden = !talkOn(); };
-  $('#onote').onchange = e => { st.opt.note = e.target.checked; save(); drawGame(); };
-  on({ d: b => put(+b.dataset.d), n: b => note(+b.dataset.d), sub: submit, del: erase, undo: () => travel('hist', 'fut'), redo: () => travel('fut', 'hist'), hint: () => hint(), more: () => hint(), do: doHint, hx: () => { H = null; drawGame(); }, hl: b => { const x = b.dataset.t; go('learn-' + x); }, auto: () => { if (G.done || paused) return; change(() => { G.n = S.candidates(G.v); G.auto = true; }); }, check, pause: togglePause, quit: quitGame });
+  $('#onote').onchange = e => { st.opt.note = e.target.checked; save(); unpick(); drawGame(); };
+  on({ d: b => put(+b.dataset.d), n: b => note(+b.dataset.d), many: () => setMany(!many), sub: submit, del: erase, undo: () => travel('hist', 'fut'), redo: () => travel('fut', 'hist'), hint: () => hint(), more: () => hint(), do: doHint, hx: () => { H = null; drawGame(); }, hl: b => { const x = b.dataset.t; go('learn-' + x); }, auto: () => { if (G.done || paused) return; change(() => { G.n = S.candidates(G.v); G.auto = true; }); }, check, pause: togglePause, quit: quitGame });
   if (G.kind === 'race') drawTrack();
   $('#crew').hidden = !talkOn(); drawGame(); tick();
   if (talkFor !== G) { talkFor = G; Object.assign(tk, { gap: 0, rel: {}, mile: 0, ok: 0, rub: [], seen: {} }); act = Date.now(); nap(false); setTimeout(() => talk(timed(G || {}) ? 'start' : 'lucky', 1), 500); }
@@ -259,6 +292,7 @@ function persist() { if (G.kind === 'race' || G.done) return; st.cur[G.kind] = G
 function travel(a, b) { if (!G[a].length || paused || G.done) return; let v; do { v = G.v.join(); G[b].push(snap());[G.v, G.n, G.auto] = G[a].pop(); } while (!notesOn() && G[a].length && v === G.v.join()); H = null; drawGame(); persist(); if (G.kind === 'race') raceProgress(); }
 const strict = () => st.opt.err && !timed(G); // 比賽一律不透露對錯
 function put(d) {
+  if (isMany()) { note(d); return; } // 同一個答案不會要填進好幾格，所以當成寫筆記
   if (sel < 0) { say('先點一個空格，再選數字。'); return; }
   if (paused || G.done || G.p[sel]) return;
   const i = sel, t = timed(G);
@@ -276,7 +310,8 @@ function note(d) {
   if (!notesOn() || paused || G.done) return;
   if (sel < 0) { say('先點一個空格，再選數字。'); return; }
   if (G.p[sel]) return; if (G.v[sel]) { toast('這格已經填了答案，先擦掉才能寫筆記'); return; }
-  const i = sel; msg = ''; change(() => { G.n[i] ^= S.bit(d); });
+  const b = S.bit(d), a = isMany() ? [...multi] : [sel], off = a.every(i => G.n[i] & b); // 每格都有才清掉，不然就補齊
+  msg = ''; change(() => a.forEach(i => { G.n[i] = off ? G.n[i] & ~b : G.n[i] | b; }));
 }
 /* 交卷答對：跳回比賽頁後馬上說清楚，不是只閃一下 */
 function rightDlg(t, err, wait) {
@@ -290,7 +325,10 @@ function submit() {
   const rj = choose(TK.L.reject, 'reject');
   openDlg(`<h2 style="color:var(--pen)">有錯，再檢查看看</h2><ul class="ends">${rj.map(l => { const [k, x] = turn(l); return `<li data-k="${k}">${A.bust(TK.WHO[k], 'think')}<p>${x}</p></li>`; }).join('')}</ul><p>這次交卷加 10 秒。改好以後可以再交一次。</p><button class="btn" data-a="n">繼續解</button>`, { n: () => { } });
 }
-function erase() { if (sel < 0 || paused || G.done || G.p[sel] || (!G.v[sel] && !(notesOn() && G.n[sel]))) return; change(() => { if (G.v[sel]) { G.v[sel] = 0; (G.sm = G.sm || {})[sel] = 1; const n = Date.now(); tk.rub = tk.rub.filter(x => n - x < 30000).concat(n); } else G.n[sel] = 0; }); if (tk.rub.length > 2) { tk.rub = []; talk('erase'); } if (G.kind === 'race') raceProgress(); }
+function erase() {
+  if (isMany()) { const a = [...multi].filter(i => G.n[i]); if (a.length && !paused && !G.done) change(() => a.forEach(i => { G.n[i] = 0; })); return; }
+  if (sel < 0 || paused || G.done || G.p[sel] || (!G.v[sel] && !(notesOn() && G.n[sel]))) return; change(() => { if (G.v[sel]) { G.v[sel] = 0; (G.sm = G.sm || {})[sel] = 1; const n = Date.now(); tk.rub = tk.rub.filter(x => n - x < 30000).concat(n); } else G.n[sel] = 0; }); if (tk.rub.length > 2) { tk.rub = []; talk('erase'); } if (G.kind === 'race') raceProgress();
+}
 let msg = ''; const say = m => { if (timed(G)) { toast(m); return; } msg = m; H = null; drawGame(); };
 function check() { if (G.done || paused) return; const w = wrongs(); if (!w.length) { say('目前填的都正確。'); return; } G.err += st.opt.err ? 0 : w.length; H = { wrong: w }; drawGame(); }
 const wrongs = () => [...Array(81).keys()].filter(i => G.v[i] && G.v[i] !== G.sol[i]);
@@ -306,22 +344,25 @@ function hint() {
 }
 function doHint() {
   const { step: s, c } = H;
-  msg = ''; change(() => { if (s.place) { const [i, d] = s.place; G.v[i] = d; G.n[i] = 0; S.PEERS[i].forEach(j => G.n[j] &= ~S.bit(d)); sel = i; } else if (!notesOn()) { G.el = G.el || Array(81).fill(0); s.elim.forEach(([i, d]) => G.el[i] |= S.bit(d)); msg = '刪掉的數字我記下來了。再按「提示」看下一步。'; } else { G.n = c.slice(); s.elim.forEach(([i, d]) => G.n[i] &= ~S.bit(d)); G.auto = true; } });
+  msg = ''; change(() => { if (s.place) { const [i, d] = s.place; G.v[i] = d; G.n[i] = 0; S.PEERS[i].forEach(j => G.n[j] &= ~S.bit(d)); multi.clear(); sel = i; } else if (!notesOn()) { G.el = G.el || Array(81).fill(0); s.elim.forEach(([i, d]) => G.el[i] |= S.bit(d)); msg = '刪掉的數字我記下來了。再按「提示」看下一步。'; } else { G.n = c.slice(); s.elim.forEach(([i, d]) => G.n[i] &= ~S.bit(d)); G.auto = true; } });
   if (G.v.every((x, k) => x === G.sol[k])) finish();
 }
 function togglePause() { if (G.done) return; paused = !paused; last = Date.now(); $('[data-a=pause]').textContent = paused ? '繼續' : '暫停'; $('#ps').innerHTML = paused ? `<div class="pause">${dogHead('sleep')}<p>休息一下，時間停住了。</p><button class="btn" data-a="pause">繼續</button></div>` : ''; $('#bd').style.visibility = paused ? 'hidden' : ''; persist(); }
 function drawGame() {
   if (!G || route() !== 'game' || !gb) return;
+  multi.forEach(i => { if (G.v[i]) multi.delete(i); }); if (multi.size && !multi.has(sel)) sel = [...multi].pop(); // 復原可能讓選到的格子又有了答案
+  const mu = isMany(), ns = mu ? [...multi] : sel >= 0 && !G.v[sel] ? [sel] : [];
   const s = H && H.step, showC = s && H.stage > 1 && !s.place, P = s ? stepPaint(s, H.stage, G.v, H.c) : null, W = new Set(H && H.wrong || []), tm = timed(G), dv = sel >= 0 && !tm ? G.v[sel] : 0, st8 = strict(), nOn = notesOn();
   const clash = i => G.v[i] && !G.p[i] && S.PEERS[i].some(j => G.v[j] === G.v[i]);
   gb.draw({
     v: G.v, p: G.p, n: showC ? H.c : nOn ? G.n : null, focus: sel < 0 ? 0 : sel,
-    cls: i => { const e = W.has(i) || (G.v[i] && !tm && (st8 ? G.v[i] !== G.sol[i] : clash(i))) ? ' er' : ''; if (P) return P.cls(i) + e; return (i === sel ? 'sl' : dv && G.v[i] === dv ? 'sm' : sel >= 0 && S.SEES[sel][i] ? 'pe' : '') + (!G.v[i] && G.sm?.[i] ? ' smg' : '') + e; },
+    cls: i => { const e = W.has(i) || (G.v[i] && !tm && (st8 ? G.v[i] !== G.sol[i] : clash(i))) ? ' er' : ''; const m = mu && multi.has(i) ? ' mu' : ''; if (P) return P.cls(i) + e + m; if (mu) return (m ? 'sl' : '') + (!G.v[i] && G.sm?.[i] ? ' smg' : '') + e + m; return (i === sel ? 'sl' : dv && G.v[i] === dv ? 'sm' : sel >= 0 && S.SEES[sel][i] ? 'pe' : '') + (!G.v[i] && G.sm?.[i] ? ' smg' : '') + e; },
     nc: P ? P.nc : (i, d) => dv === d ? 'h' : ''
   });
   const left = d => 9 - G.v.filter((x, i) => x === d && (!st8 || x === G.sol[i])).length;
   if (!tm) $$('.pad button', main).forEach(b => { const n = left(+b.dataset.d); b.classList.toggle('out', n <= 0); b.lastChild.textContent = n > 0 ? '剩' + n : '完成'; });
-  $('#npad').hidden = !nOn; $$('#npad button').forEach(b => b.setAttribute('aria-pressed', sel >= 0 && !G.v[sel] && !!(G.n[sel] & S.bit(+b.dataset.d)))); const ba = $('#bauto'); if (ba) ba.hidden = !nOn;
+  $('#npad').hidden = !nOn; $$('#npad [data-d]').forEach(b => { const k = ns.filter(i => G.n[i] & S.bit(+b.dataset.d)).length; b.setAttribute('aria-pressed', !k ? 'false' : k === ns.length ? 'true' : 'mixed'); });
+  $('#bmany').setAttribute('aria-pressed', many); gb.el.classList.toggle('many', many); const ba = $('#bauto'); if (ba) ba.hidden = !nOn;
   const bs = $('#bsub'), fl = tm && full(G); if (bs) { bs.disabled = !fl || G.rej === G.v.join(); bs.classList.toggle('hot', !bs.disabled); }
   $('#bundo').disabled = !G.hist.length; $('#bredo').disabled = !G.fut.length;
   $('#er').textContent = tm ? (bs.disabled ? (G.err ? `退回 ${G.err} 次` : '') : '填滿了，可以交卷') : G.err ? `錯 ${G.err} 次` : '';
@@ -741,9 +782,15 @@ addEventListener('keydown', e => {
   const z = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && z === 'z') { e.preventDefault(); e.shiftKey ? travel('fut', 'hist') : travel('hist', 'fut'); return; } if (e.ctrlKey || e.metaKey) return;
   const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (mv) { e.preventDefault(); const i = sel < 0 ? 40 : sel, r = S.ROW(i), c = S.COL(i); sel = Math.abs(mv) === 9 ? ((r + mv / 9 + 9) % 9) * 9 + c : r * 9 + (c + mv + 9) % 9; drawGame(); gb.c[sel].focus(); }
+  if (mv && (e.shiftKey || many) && notesOn()) { // 往那個方向找下一個空格，加進選取
+    e.preventDefault(); seed(); let r = sel < 0 ? 4 : S.ROW(sel), c = sel < 0 ? 4 : S.COL(sel); const dr = Math.trunc(mv / 9), dc = mv % 9;
+    if (sel >= 0) { r += dr; c += dc; } while (r >= 0 && r < 9 && c >= 0 && c < 9 && G.v[r * 9 + c]) { r += dr; c += dc; }
+    if (r >= 0 && r < 9 && c >= 0 && c < 9) pickAll([r * 9 + c]); drawGame(); if (sel >= 0) gb.c[sel].focus();
+  }
+  else if (mv) { e.preventDefault(); multi.clear(); const i = sel < 0 ? 40 : sel, r = S.ROW(i), c = S.COL(i); sel = Math.abs(mv) === 9 ? ((r + mv / 9 + 9) % 9) * 9 + c : r * 9 + (c + mv + 9) % 9; drawGame(); gb.c[sel].focus(); }
   else if (d) { if (e.shiftKey) note(d); else put(d); }
   else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); erase(); }
+  else if (e.key === 'Escape' && (many || multi.size)) setMany(false);
   else if (z === 'h' && !timed(G)) hint();
 });
 document.addEventListener('visibilitychange', () => { last = Date.now(); if (document.hidden && G && !G.done) persist(); });

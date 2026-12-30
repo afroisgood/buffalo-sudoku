@@ -24,7 +24,7 @@ nav a[aria-current]::after{content:"";position:absolute;left:6px;right:6px;botto
 .nt{font-family:"Patrick Hand",var(--hand);font-size:3.3cqw;color:var(--pencil)}
 .c.smg{background-image:radial-gradient(ellipse 46% 26% at 48% 54%,light-dark(rgba(60,70,95,.2),rgba(200,210,255,.16)),transparent),radial-gradient(ellipse 22% 12% at 66% 40%,light-dark(rgba(60,70,95,.16),rgba(200,210,255,.12)),transparent)}
 .pad button,.tools button{border:2.5px solid var(--ink);box-shadow:none;border-radius:var(--w1)}.pad button:nth-child(even),.tools button:nth-child(even){border-radius:var(--w2)}.pad button{font-family:"Patrick Hand",var(--hand);font-size:36px}.pad button small{font-family:var(--hand);font-weight:500}.pad button:active{transform:scale(.94);box-shadow:none}
-.npad button{font-family:"Patrick Hand",var(--hand);font-size:21px;border-radius:var(--w2)}.tools button{font-size:14.5px;font-weight:700}.tools button.hot{box-shadow:none}
+.npad button{font-family:"Patrick Hand",var(--hand);font-size:21px;border-radius:var(--w2)}.npad .many{font:700 15px/1 var(--hand);border-radius:var(--w1)}.tools button{font-size:14.5px;font-weight:700}.tools button.hot{box-shadow:none}
 /* 桌面上的練習簿 */
 body.ingame{background-color:var(--desk);background-image:repeating-linear-gradient(3deg,transparent 0 34px,var(--desk2) 34px 36px,transparent 36px 61px,var(--desk2) 61px 62px)}
 .ingame .play{padding-top:14px}.sheet{background:var(--card);border:2.5px solid var(--ink);border-radius:6px 10px 8px 12px;padding:30px 22px 22px;position:relative;background-image:linear-gradient(90deg,transparent 0 9px,light-dark(#eab0a2,#6b4650) 9px 10.5px,transparent 10.5px)}
@@ -53,7 +53,7 @@ body.ingame{background-color:var(--desk);background-image:repeating-linear-gradi
 .room .b,.say,.ends p{text-wrap:balance}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .lq{display:flex;align-items:center;gap:10px;font-size:15.5px;margin-top:4px}.lq svg{width:44px;flex:none}
-@media(min-width:821px){.racing .lane{height:43px}.racing .track{--dw:52px}.racing .play{grid-template-columns:minmax(0,max(400px,min(600px,calc(100dvh - 400px)))) minmax(280px,400px)}.racing .crew .say{min-height:50px}.racing .pad button{min-height:50px}}
+@media(min-width:821px){.racing .lane{height:43px}.racing .track{--dw:52px}.racing .play{grid-template-columns:minmax(0,max(400px,min(600px,calc(100dvh - 400px)))) minmax(280px,400px)}.racing .crew .say{min-height:50px}.racing .pad button{min-height:50px}.racing .npad{grid-template-columns:repeat(10,minmax(0,1fr))}.racing .npad .many svg{display:none}.racing .npad .many span{width:1em;line-height:1.15}}
 @media(max-width:820px){.track{margin-top:0}nav a{font-size:14px}nav a[aria-current]::after{bottom:-1px}.sheet{padding:8px 10px 12px 18px}.sheet::before{display:none}.ingame .play{padding-top:0}.pad button{font-size:29px}
 .crew{grid-template-columns:46px minmax(0,1fr);gap:8px;align-items:center;height:50px}.crew .say{order:2;min-height:0;padding:4px 12px;font-size:15.5px;line-height:1.25;border-radius:var(--w2);max-height:50px}.crew .say::after{display:none}.seats{order:1;display:block}.seat{width:46px;display:none;transform:none!important}.crew[data-on=r] .seat[data-s=r],.crew[data-on=f] .seat[data-s=f],.crew[data-on=d] .seat[data-s=d],.crew:not([data-on]) .seat[data-s=f]{display:block}
 .ends p{font-size:16px}.ends li:nth-child(even){margin-left:16px}.ends svg,.ends li{--x:0}}
