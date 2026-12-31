@@ -1,0 +1,43 @@
+/* 選遊戲的首頁。單位和 skin.css 一樣：1rem＝設計稿的 10px */
+.hub{position:relative;flex:1;width:128rem;max-width:100%;margin:0 auto;padding:2.2rem 3.8rem 3.4rem;display:flex;flex-direction:column;gap:2.4rem}
+.ask{position:relative;align-self:flex-start;background:#fff;box-shadow:var(--px),var(--drop);padding:.7rem 2rem 1rem}
+.ask::before{content:"";position:absolute;left:1.8rem;top:-.9rem;width:.9rem;height:.9rem;background:#fff;box-shadow:-.3rem 0 0 var(--nv),.3rem 0 0 var(--nv),0 -.3rem 0 var(--nv)}
+.games{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3.2rem}
+.game{position:relative;display:flex;flex-direction:column;background:#fff;box-shadow:var(--px),0 1.1rem 0 rgba(43,58,103,.25)}
+.pic{position:relative;flex:1;min-height:36rem;overflow:hidden;border-bottom:.3rem solid var(--nv);--k:.1rem}
+.pic>i,.pic>div{position:absolute}
+.txt{display:grid;gap:.4rem;padding:1.4rem 2.2rem 2.4rem}.txt h2{font-size:4.8rem;line-height:1.15}.txt p{color:var(--sub)}
+.txt h2 a{text-decoration:none}.txt h2 a::after{content:"";position:absolute;inset:0}.txt h2 a:focus-visible{outline:0}.game:has(h2 a:focus-visible){outline:.3rem solid var(--blue);outline-offset:.6rem}
+.game:hover{background:#fff3c4}
+.acts1{position:relative;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem;margin-top:1.4rem;padding:.3rem}.acts1 .btn{min-height:5.6rem}
+
+/* 數獨：三隻的家，書桌上立著一張題目 */
+.pic .room{left:50%;bottom:0;width:calc(1792*var(--k));height:calc(1000*var(--k));margin-left:calc(-946*var(--k));margin-bottom:calc(-50*var(--k));background:url(../../img/r20.webp) 0 0/100% 100%}
+.pic .paper{left:50%;bottom:calc(152*var(--k));margin-left:calc(-242*var(--k));width:calc(212*var(--k));display:grid;grid-template-columns:repeat(9,1fr);background:var(--nv);border:.3rem solid var(--nv);box-shadow:.6rem .6rem 0 rgba(90,60,20,.3)}
+.paper b{aspect-ratio:1;display:grid;place-items:center;background:#fff;font-size:calc(17*var(--k));line-height:1;border:solid var(--line);border-width:0 1px 1px 0}.paper b:nth-child(3n):not(:nth-child(9n)){border-right:.2rem solid var(--nv)}.paper b:nth-child(n+19):nth-child(-n+27),.paper b:nth-child(n+46):nth-child(-n+54){border-bottom:.2rem solid var(--nv)}
+.paper .me1{color:var(--blue)}.paper .hi{background:var(--yel)}
+.pic .dog{left:50%;bottom:calc(20*var(--k));margin-left:calc(128*var(--k));width:calc(134*var(--k))}
+.pic .dsh{left:50%;bottom:calc(12*var(--k));margin-left:calc(130*var(--k));width:calc(136*var(--k));height:calc(18*var(--k));border-radius:50%;background:rgba(74,50,30,.4)}
+
+/* 拉密：野餐桌，貓坐在桌子後面 */
+.pic .park{left:50%;bottom:0;width:calc(1792*var(--k));height:calc(1000*var(--k));margin-left:calc(-896*var(--k));margin-bottom:calc(-150*var(--k));background:url(../../img/s6.webp) 0 0/100% 100%}
+.pic .cat{bottom:calc(150*var(--k));width:calc(150*var(--k))}.pic .c1{left:calc(50% - 236*var(--k))}.pic .c4{left:calc(50% + 86*var(--k))}
+.pic .table{left:0;right:0;bottom:0;height:calc(200*var(--k));border-top:.3rem solid #5f3417;background:linear-gradient(#e9b06c 0 .5rem,transparent 0),repeating-linear-gradient(#cf8a48 0 calc(56*var(--k)),#a9682f 0 calc(60*var(--k)))}
+.pic .tiles{left:50%;transform:translateX(-50%);display:flex;gap:calc(34*var(--k));bottom:calc(116*var(--k))}.pic .tiles.hand{bottom:calc(8*var(--k));gap:0}
+.set1{display:flex;gap:calc(5*var(--k))}
+.tl{display:grid;justify-items:center;align-content:center;gap:calc(4*var(--k));width:calc(50*var(--k));height:calc(68*var(--k));background:#fffaf0;color:var(--tc);box-shadow:0 0 0 .3rem var(--nv),inset 0 -.5rem 0 #e6d8bd,.3rem .7rem 0 .1rem rgba(60,30,10,.35);font-size:calc(36*var(--k));line-height:1;--p:calc(1.6*var(--k))}
+.tl .face{width:calc(40*var(--k))}
+.hand .set1{position:relative;padding:0 calc(16*var(--k)) calc(18*var(--k))}.hand .set1::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(20*var(--k));background:#3fa596;box-shadow:var(--px),inset 0 .4rem 0 #7fd3c4,inset 0 -.4rem 0 #2f7f74}
+.r{--tc:#c93621}.b{--tc:#1b62c4}.o{--tc:#b86400}.k{--tc:#26325c}
+.game:hover .drop{animation:hop .5s steps(4) infinite}
+#toast{z-index:9}
+
+@media(max-width:1023px),(max-aspect-ratio:5/4){
+body.hubp{padding-bottom:env(safe-area-inset-bottom,0px)}
+.hub{width:100%;max-width:58rem;padding:1.9rem 1.5rem 2.6rem;gap:1.7rem}.ask{padding:.4rem 1.3rem .7rem;margin-left:.3rem}.ask::before{left:1.4rem}
+.games{grid-template-columns:minmax(0,1fr);gap:2.2rem;padding:.3rem}
+.pic{min-height:18rem;--k:.052rem}.txt{padding:.8rem 1.4rem 1.6rem;gap:.1rem}.txt h2{font-size:3.6rem}.txt p{line-height:1.35}.acts1{gap:1.4rem;margin-top:.9rem}.acts1 .btn{min-height:4.8rem;font-size:1.8rem;padding-inline:.4rem}
+.pic .room{margin-bottom:calc(-104*var(--k))}.pic .paper{width:12.2rem;bottom:5rem;margin-left:-13.4rem}.paper b{font-size:1rem}
+.pic .dog{width:9rem;margin-left:5.4rem;bottom:.9rem}.pic .dsh{width:9.2rem;margin-left:5.4rem;height:1.3rem;bottom:.4rem}
+.pic .table{height:10.8rem}.pic .cat{width:7.4rem;bottom:7.4rem}.pic .c1{left:calc(50% - 12.4rem)}.pic .c4{left:calc(50% + 5rem)}
+.tl{width:3rem;height:3.7rem;font-size:2.2rem;gap:.3rem;--p:.1rem}.tl .face{width:2.4rem}.set1{gap:.5rem}.pic .tiles{gap:2rem;bottom:6.4rem}.pic .tiles.hand{bottom:.6rem}.hand .set1{padding:0 1rem 1.3rem}.hand .set1::after{height:1rem}}
