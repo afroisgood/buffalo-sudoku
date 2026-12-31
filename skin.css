@@ -91,3 +91,20 @@ body:has(.home){background-color:light-dark(#dba06a,#80564f)}
 .mini .mt{font:700 14px var(--hand);text-anchor:middle;fill:var(--ink)}.mini .my+.mt{fill:var(--card)}.mini .mx{stroke:var(--bad);stroke-width:2.4;stroke-linecap:round}
 .mini .mg{font:700 15px "Patrick Hand",var(--hand);text-anchor:middle;fill:var(--ink)}.mini .mcn{font:600 10.5px var(--hand);text-anchor:middle;fill:var(--pencil)}.mini .mcn.sm{font-size:8.2px;letter-spacing:-.3px}
 @media(max-width:820px){.why .whyb{grid-template-columns:minmax(0,1fr);justify-items:center}}
+/* 語言：網站名稱旁邊的地球（app.js 填選單） */
+.lang{position:relative;flex:none;margin-left:-8px}#globe{-webkit-tap-highlight-color:transparent;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;padding:0}#globe svg{width:26px;height:26px}#globe:hover,#globe[aria-expanded=true]{background:var(--wall2)}
+#langs{position:absolute;z-index:8;left:0;top:calc(100% + 6px);min-width:172px;background:var(--card);border:2.5px solid var(--ink);border-radius:var(--w3);padding:6px;display:grid;gap:2px}#langs[hidden]{display:none}
+#langs button{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;padding:6px 12px;border:0;border-radius:var(--w2);background:none;text-align:left;font-weight:700;white-space:nowrap}#langs button:hover{background:var(--wall2)}#langs button[aria-checked=true]{background:var(--mint)}
+#langs svg{width:18px;height:18px}#langs button:not([aria-checked=true]) svg{visibility:hidden}
+/* 英、日、韓各用自己的字體：獅尾圓體的漢字是台灣字形、英文字距太擠，也沒有韓文 */
+:root:lang(en){--hand:Nunito,"Trebuchet MS",sans-serif}
+:root:lang(ja){--hand:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic UI",Meiryo,sans-serif}
+:root:lang(ko){--hand:"Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:break-word}
+:root:is(:lang(en),:lang(ja),:lang(ko)) body{font-family:var(--hand)}
+#langs [lang=en]{font-family:Nunito,"Trebuchet MS",sans-serif}#langs [lang=ja]{font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic UI",Meiryo,sans-serif}#langs [lang=ko]{font-family:"Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+/* 英文、韓文的「多選」不能直排，那一欄加寬；英文的按鈕字比較長，手機上縮小一點 */
+@media(max-width:820px){:root:is(:lang(en),:lang(ko)) .npad{grid-template-columns:42px repeat(9,minmax(0,1fr))}:root:lang(en) .tools button{font-size:12.5px;padding-inline:0}:root:lang(en) .pad button small{font-size:11.5px;letter-spacing:-.2px}}
+@media(min-width:821px){:root:is(:lang(en),:lang(ko)) .racing .npad{grid-template-columns:42px repeat(9,minmax(0,1fr))}}
+:root:is(:lang(en),:lang(ko)) :is(.racing .npad,.npad) .many span{width:auto}@media(max-width:820px){:root:is(:lang(en),:lang(ko)) .npad .many{font-size:12.5px}}:root:is(:lang(en),:lang(ko)) .racing .npad .many{font-size:12.5px}
+:root:lang(ja) .bar{grid-template-columns:6em minmax(0,1fr) 7.6em}
+@media(max-width:820px){#langs{left:auto;right:0}}

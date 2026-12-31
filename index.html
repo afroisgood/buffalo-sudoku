@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#ffc93c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' class='' viewBox='-4 -18 168 148' aria-hidden='true'%3E%3Cg fill='var(--rim,%23fff)' stroke='var(--rim,%23fff)' stroke-width='5.58' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M38 60C27 38 25 18 33 5C24 2 12 8 5 19C3 10 12 -5 28 -9C46 -14 63 -5 68 13C70 22 69 30 68 40Z'/%3E%3Cpath d='M96 34C101 18 112 9 121 17C135 20 149 28 155 41C151 51 144 60 136 70C132 60 124 54 114 53Z'/%3E%3Cpath d='M80 23C111 23 129 44 129 73C129 103 108 122 80 122C52 122 31 103 31 73C31 44 49 23 80 23Z'/%3E%3C/g%3E%3Cg fill='%23221b20'%3E%3Cpath d='M38 60C27 38 25 18 33 5C24 2 12 8 5 19C3 10 12 -5 28 -9C46 -14 63 -5 68 13C70 22 69 30 68 40Z'/%3E%3Cpath d='M96 34C101 18 112 9 121 17C135 20 149 28 155 41C151 51 144 60 136 70C132 60 124 54 114 53Z'/%3E%3C/g%3E%3Cpath d='M41 50C33 34 32 17 39 7C49 4 58 10 59 21C60 30 56 38 50 44Z' fill='%236d4a4a'/%3E%3Cpath d='M33 5C24 2 12 8 5 19C17 15 28 18 35 27C33 18 33 10 39 7Z' fill='%23453a41'/%3E%3Cpath d='M121 17C135 20 149 28 155 41C151 51 144 60 136 70C134 55 126 40 108 32C112 26 116 20 121 17Z' fill='%233d3239'/%3E%3Cg fill='%23332a30'%3E%3Cpath d='M80 23C111 23 129 44 129 73C129 103 108 122 80 122C52 122 31 103 31 73C31 44 49 23 80 23Z'/%3E%3C/g%3E%3Cpath d='M42 54C48 37 62 30 78 30C66 35 54 43 48 58Z' fill='%2354474f'/%3E%3Cellipse cx='80' cy='95' rx='29' ry='21' fill='%234a3f46'/%3E%3Cpath d='M72 102Q80 121 88 102Z' fill='%23f58a86'/%3E%3Cpath d='M80 92V98M80 98Q72 106 64 100M80 98Q88 106 96 100' fill='none' stroke='%23120d10' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M66 81Q80 73 94 81Q93 94 80 95Q67 94 66 81Z' fill='%23120d10'/%3E%3Cellipse cx='75' cy='82' rx='5' ry='2' fill='%2385777f'/%3E%3Cellipse cx='57' cy='68' rx='11' ry='12' fill='%23fff6e6'/%3E%3Ccircle cx='57' cy='69' r='8.6' fill='%237a4a24'/%3E%3Ccircle cx='57' cy='69' r='5.6' fill='%230d090b'/%3E%3Ccircle cx='54.2' cy='65.5' r='2.7' fill='%23fff'/%3E%3Cellipse cx='103' cy='68' rx='11' ry='12' fill='%23fff6e6'/%3E%3Ccircle cx='103' cy='69' r='8.6' fill='%237a4a24'/%3E%3Ccircle cx='103' cy='69' r='5.6' fill='%230d090b'/%3E%3Ccircle cx='100.2' cy='65.5' r='2.7' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="lang.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="swei-medium.woff2" crossorigin>
 <link rel="stylesheet" href="font.css">
@@ -50,9 +51,11 @@ nav a{flex-direction:column;gap:0;font-size:13px;padding:4px 10px;line-height:1.
 .plat{margin-left:auto}body{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}header{padding-block:8px}}
 </style>
 <header><div class="wrap">
-<a class="brand" href="#home" id="brand"><span>巴福柔數獨</span></a>
+<a class="brand" href="#home" id="brand"><span data-t>巴福柔數獨</span></a>
+<div class="lang"><button type="button" id="globe" aria-haspopup="menu" aria-expanded="false" aria-controls="langs" aria-label="語言 / Language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.300 9.500h17.400M3.300 14.500h17.400M12 3c-5 5.500-5 12.500 0 18M12 3c5 5.500 5 12.500 0 18"/></svg></button><div id="langs" role="menu" hidden></div></div>
 <nav id="nav" aria-label="主選單"></nav>
 </div></header>
+<script>$t.page()</script>
 <style>
 /* 盤面 */
 .bd{container-type:inline-size;width:100%}

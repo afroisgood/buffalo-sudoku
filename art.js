@@ -19,13 +19,13 @@
   const vest = b => `<path d="M42 112C50 124 64 130 80 130S110 124 118 112L126 124L116 ${b}H44L34 124Z" fill="#77727f"/><path d="M42 112L34 124L44 130L52 121Z" fill="#c22b34"/><path d="M118 112L126 124L116 130L108 121Z" fill="#c22b34"/><path d="M56 125C63 129 71 130 80 130S97 129 104 125L99 ${b}H61Z" fill="#c22b34" stroke="#dcd8e2" stroke-width="2.200"/>`;
 
   const CH = [
-    { name: '巴福柔', kind: '小黑狗', fur: '#332a30', dark: '#221b20', paw: '#332a30', toe: '#120d10',
+    { name: $t`巴福柔`, kind: $t`小黑狗`, fur: '#332a30', dark: '#221b20', paw: '#332a30', toe: '#120d10',
       ears: '<path d="M38 60C27 38 25 18 33 5C24 2 12 8 5 19C3 10 12 -5 28 -9C46 -14 63 -5 68 13C70 22 69 30 68 40Z"/><path d="M96 34C101 18 112 9 121 17C135 20 149 28 155 41C151 51 144 60 136 70C132 60 124 54 114 53Z"/>',
       head: '<path d="M80 23C111 23 129 44 129 73C129 103 108 122 80 122C52 122 31 103 31 73C31 44 49 23 80 23Z"/>',
       face(m) { return `<g fill="${this.dark}">${this.ears}</g><path d="M41 50C33 34 32 17 39 7C49 4 58 10 59 21C60 30 56 38 50 44Z" fill="#6d4a4a"/><path d="M33 5C24 2 12 8 5 19C17 15 28 18 35 27C33 18 33 10 39 7Z" fill="#453a41"/><path d="M121 17C135 20 149 28 155 41C151 51 144 60 136 70C134 55 126 40 108 32C112 26 116 20 121 17Z" fill="#3d3239"/>
         <g fill="${this.fur}">${this.head}</g><path d="M42 54C48 37 62 30 78 30C66 35 54 43 48 58Z" fill="#54474f"/><ellipse cx="80" cy="95" rx="29" ry="21" fill="#4a3f46"/>${mouth(m, 92, '#120d10', 1)}<path d="M66 81Q80 73 94 81Q93 94 80 95Q67 94 66 81Z" fill="#120d10"/><ellipse cx="75" cy="82" rx="5" ry="2" fill="#85777f"/>${eyes(m, { white: 1, iris: '#7a4a24', line: '#fff6e6' })}`; },
       wear: b => vest(b) + lamp(80, 140), tail: '<path d="M118 186C142 190 150 172 142 156"/>', tw: 12 },
-    { name: 'rayray', kind: '虎斑貓', fur: '#a37d53', dark: '#8d6a45', paw: '#b48d60', toe: '#6b4c30',
+    { name: 'rayray', kind: $t`虎斑貓`, fur: '#a37d53', dark: '#8d6a45', paw: '#b48d60', toe: '#6b4c30',
       ears: '<path d="M30 66C18 48 4 22 7 4C9 -5 24 -3 38 8C52 18 62 27 70 37Z"/><path d="M130 66C142 48 156 22 153 4C151 -5 136 -3 122 8C108 18 98 27 90 37Z"/>',
       head: '<path d="M80 25C114 25 135 46 135 76C135 104 111 122 80 122C49 122 25 104 25 76C25 46 46 25 80 25Z"/>',
       face(m) { const open = m !== 'happy' && m !== 'sleep'; return `<g fill="${this.dark}">${this.ears}</g>${pair('<path d="M31 56C21 40 12 20 14 8C17 3 30 9 40 17C49 24 55 30 60 37Z" fill="#c08f72"/><path d="M34 50C29 42 25 33 24 25" fill="none" stroke="#e2c3a6" stroke-width="2.500" stroke-linecap="round"/>')}<g fill="${this.fur}">${this.head}</g>
@@ -36,20 +36,20 @@
         <g stroke="#fffaf0" stroke-width="2" stroke-linecap="round" fill="none">${pair('<path d="M52 97Q34 92 16 94M52 102Q34 101 14 105M54 107Q38 109 22 115"/>')}</g>
         ${open ? deadpan(m) : eyes(m, { y: 67, x: 55, line: '#2c1d12' })}`; },
       wear: b => `<path d="M60 114C54 130 56 ${b - 6} 62 ${b}H98C104 ${b - 6} 106 130 100 114Z" fill="#b58b5a"/><path d="M42 122Q80 146 118 122" fill="none" stroke="#3a2817" stroke-width="5" stroke-linecap="round"/><g stroke="#3a2817" stroke-width="4.500" stroke-linecap="round" fill="none">${pair('<path d="M33 136L48 141M30 149L46 152"/>')}</g>`, tail: '<path d="M118 188C146 190 152 166 138 150"/>', tw: 13, ring: '<path d="M129 188l5 -10M140 176l10 -2M141 161l9 -5" stroke="#3a2817" stroke-width="4.500" stroke-linecap="round"/>' },
-    { name: '天竺鼠', kind: '天竺鼠', fur: '#fbf3e6', dark: '#e9d9c4', paw: '#f1b9a8', toe: '#c98575',
+    { name: $t`天竺鼠`, kind: $t`天竺鼠`, fur: '#fbf3e6', dark: '#e9d9c4', paw: '#f1b9a8', toe: '#c98575',
       ears: '<path d="M36 44C20 32 4 42 6 58C8 70 22 74 34 68Z"/><path d="M124 44C140 32 156 42 154 58C152 70 138 74 126 68Z"/>',
       head: '<path d="M80 22C88 12 94 14 92 24C124 28 142 54 142 82C142 110 114 124 80 124C46 124 18 110 18 82C18 54 36 28 68 24C64 12 74 12 80 22Z"/>',
       face(m) { return `<g fill="#8a4c2a">${'<path d="M36 44C20 32 4 42 6 58C8 70 22 74 34 68Z"/>'}</g><g fill="#3a2e2c"><path d="M124 44C140 32 156 42 154 58C152 70 138 74 126 68Z"/></g><path d="M32 49C22 43 13 48 14 57C16 64 24 66 32 63Z" fill="#e9a493"/><path d="M128 49C138 43 147 48 146 57C144 64 136 66 128 63Z" fill="#a9766c"/>
         <g fill="${this.fur}">${this.head}</g><path d="M66 24C36 29 18 54 18 82C18 92 22 100 29 107C46 104 62 92 66 74C69 58 70 40 66 24Z" fill="#c9783a"/><path d="M93 24C124 28 142 54 142 82C142 91 139 98 134 105C114 102 99 92 95 74C92 58 91 40 93 24Z" fill="#463834"/>
         <ellipse cx="80" cy="97" rx="26" ry="20" fill="#fffaf2"/><path d="M75 106H85V114Q80 117 75 114Z" fill="#fff" stroke="#c9b299" stroke-width="1.500"/>${mouth(m, 93, '#6b4a3c')}<path d="M72 86Q80 82 88 86Q86 94 80 94Q74 94 72 86Z" fill="#e88f86"/>${pair('<ellipse cx="40" cy="93" rx="8" ry="5" fill="#f3a08e" opacity=".55"/>')}${eyes(m, { r: 9.5, x: 50, y: 70, line: '#fff6e6' })}${m === 'happy' || m === 'sleep' ? '' : '<circle cx="110" cy="71" r="11.500" fill="none" stroke="#fbf3e6" stroke-width="2"/>'}`; },
       wear: b => `<path d="M116 112C128 120 134 136 135 ${b}H104C100 136 104 122 116 112Z" fill="#c9783a"/>`, tail: '', tw: 0 },
-    { name: '迷你豬', kind: '豬', fur: '#f6b1aa', dark: '#e58f8b', paw: '#e58f8b', toe: '#a9524f',
+    { name: $t`迷你豬`, kind: $t`豬`, fur: '#f6b1aa', dark: '#e58f8b', paw: '#e58f8b', toe: '#a9524f',
       ears: '<path d="M36 58C20 46 14 26 22 10C40 8 58 18 66 32Z"/><path d="M124 58C140 46 146 26 138 10C120 8 102 18 94 32Z"/>',
       head: '<path d="M80 24C114 24 134 46 134 76C134 106 110 123 80 123C50 123 26 106 26 76C26 46 46 24 80 24Z"/>',
       face(m) { return `<g fill="${this.dark}">${this.ears}</g>${pair('<path d="M36 46C28 36 25 26 27 17C38 18 48 25 55 34Z" fill="#c96f70"/>')}<g fill="${this.fur}">${this.head}</g><path d="M92 25C118 29 134 48 134 76C134 81 133 86 132 90C116 88 100 76 94 58C91 47 90 35 92 25Z" fill="#6f5a60"/>
         <path d="M60 104Q80 ${m === 'sleep' ? 114 : 122} 100 104" fill="none" stroke="#a9524f" stroke-width="3.500" stroke-linecap="round"/><ellipse cx="80" cy="91" rx="23" ry="16" fill="#ec8f8c"/><path d="M60 86C64 79 72 77 80 77" fill="none" stroke="#fbcac4" stroke-width="3" stroke-linecap="round"/><ellipse cx="72" cy="91" rx="4" ry="6" fill="#9c4a4b"/><ellipse cx="88" cy="91" rx="4" ry="6" fill="#9c4a4b"/>${pair('<ellipse cx="41" cy="93" rx="8" ry="5" fill="#ec7f80" opacity=".5"/>')}${m === 'happy' || m === 'sleep' ? eyes(m, { x: 53, line: '#3a2226' }).replace(/(<g transform[^>]*>.*?stroke=")#3a2226/, '$1#fff1ec') : eyes(m, { white: 1, r: 7, x: 53, y: 66 })}`; },
       wear: b => `<path d="M44 126C34 132 28 144 26 ${b}H52C58 144 56 130 44 126Z" fill="#6f5a60"/>`, tail: '<path d="M120 180C134 184 140 172 131 168C123 165 121 176 131 177C142 178 148 168 146 160"/>', tw: 6 },
-    { name: 'didi', kind: '虎斑貓', fur: '#bf9160', dark: '#a67b4e', paw: '#cfa574', toe: '#7c5836', slim: 1,
+    { name: 'didi', kind: $t`虎斑貓`, fur: '#bf9160', dark: '#a67b4e', paw: '#cfa574', toe: '#7c5836', slim: 1,
       ears: '<path d="M38 64C29 42 22 12 27 -8C30 -16 42 -10 51 2C61 14 68 24 73 36Z"/><path d="M122 64C131 42 138 12 133 -8C130 -16 118 -10 109 2C99 14 92 24 87 36Z"/>',
       head: '<path d="M80 27C109 27 127 46 127 73C127 99 106 120 80 120C54 120 33 99 33 73C33 46 51 27 80 27Z"/>',
       face(m) { const open = m !== 'happy' && m !== 'sleep'; return `<g fill="${this.dark}">${this.ears}</g>${pair('<path d="M40 54C33 36 28 12 31 -3C36 -5 45 5 51 14C57 22 61 29 64 35Z" fill="#cf9a7d"/><path d="M45 46C42 38 40 30 39 22" fill="none" stroke="#ecd2b6" stroke-width="2.500" stroke-linecap="round"/>')}<g fill="${this.fur}">${this.head}</g>
@@ -60,7 +60,7 @@
         <g stroke="#fffdf6" stroke-width="2" stroke-linecap="round" fill="none">${pair('<path d="M57 97Q36 96 14 106M57 101Q38 104 18 118M59 105Q44 112 30 127"/>')}</g>
         ${open ? eyes(m, { iris: '#b3ab5a', ring: '#2c1d12', R: 13.5, r: 10.2, y: 70, x: 56, hl: 3.6 }) : eyes(m, { y: 69, x: 56, line: '#3a2719' })}`; },
       wear: b => `<path d="M64 112C60 122 62 132 68 136Q80 142 92 136C98 132 100 122 96 112Z" fill="#f1e2ca"/><path d="M56 135Q80 152 104 135" fill="none" stroke="#4d3620" stroke-width="4" stroke-linecap="round"/><g stroke="#4d3620" stroke-width="4" stroke-linecap="round" fill="none">${pair('<path d="M44 140L55 144M42 152L54 155"/>')}</g>`, tail: '<path d="M114 190C138 190 142 168 140 138"/>', tw: 11, ring: '<path d="M124 190l3 -9M135 178l9 1M136 165l10 0M135 152l10 0M135 141l9 -1" stroke="#4d3620" stroke-width="4" stroke-linecap="round"/>' },
-    { name: '賴床', kind: '床', bed: 1, fur: '#c98a55', dark: '#9a6136', paw: '#7a4a28', toe: '#7a4a28',
+    { name: $t`賴床`, kind: $t`床`, bed: 1, fur: '#c98a55', dark: '#9a6136', paw: '#7a4a28', toe: '#7a4a28',
       ears: '<path d="M14 8C14 -2 34 -2 34 8V124H14Z"/><path d="M126 8C126 -2 146 -2 146 8V124H126Z"/>',
       head: '<path d="M30 124V56C30 26 52 14 80 14C108 14 130 26 130 56V124Z"/>',
       face(m) {

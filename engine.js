@@ -1,5 +1,6 @@
 /* 數獨引擎：邏輯解題、提示講解、等價變換。瀏覽器與 Node 共用。 */
 (function (root) {
+  const $t = root.$t || ((s, ...v) => String.raw({ raw: s }, ...v)); // Node 沒有 lang.js，直接用中文原文
   const ROW = i => (i / 9) | 0, COL = i => i % 9, BOX = i => ((i / 27) | 0) * 3 + (((i % 9) / 3) | 0);
   const UNITS = [];
   for (let k = 0; k < 9; k++) UNITS.push([...Array(81).keys()].filter(i => ROW(i) === k));
@@ -179,17 +180,17 @@
   }
 
   /* ---------- 文字 ---------- */
-  const BOXN = ['左上宮', '中上宮', '右上宮', '左中宮', '中央宮', '右中宮', '左下宮', '中下宮', '右下宮'];
-  const uname = u => u < 9 ? `第 ${u + 1} 列` : u < 18 ? `第 ${u - 8} 行` : BOXN[u - 18];
-  const cname = i => `第 ${ROW(i) + 1} 列第 ${COL(i) + 1} 行`;
-  const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join('、') + (typeof a[0] === 'number' ? ' 和 ' : '和') + a[a.length - 1];
+  const BOXN = [$t`左上宮`, $t`中上宮`, $t`右上宮`, $t`左中宮`, $t`中央宮`, $t`右中宮`, $t`左下宮`, $t`中下宮`, $t`右下宮`];
+  const uname = u => u < 9 ? $t`第 ${u + 1} 列` : u < 18 ? $t`第 ${u - 8} 行` : BOXN[u - 18];
+  const cname = i => $t`第 ${ROW(i) + 1} 列第 ${COL(i) + 1} 行`;
+  const list = a => a.length < 2 ? a.join('') : [a.slice(0, -1).join($t`、`), a[a.length - 1]].reduce((x, y) => typeof y === 'number' ? $t`${x} 和 ${y}` : $t`${x}和${y}`);
   const TECH = {
-    fh: { name: '最後一格', en: 'Full house', lv: 1 }, hb: { name: '宮摒除', en: 'Hidden single（宮）', lv: 1 },
-    hl: { name: '行列摒除', en: 'Hidden single（行列）', lv: 2 }, ns: { name: '唯一餘數', en: 'Naked single', lv: 2 },
-    pt: { name: '區塊摒除', en: 'Locked candidates', lv: 3 }, np: { name: '數對', en: 'Naked pair', lv: 3 },
-    hp: { name: '隱性數對', en: 'Hidden pair', lv: 4 }, nt: { name: '三數組', en: 'Naked triple', lv: 4 },
-    xw: { name: 'X-Wing', en: '矩形摒除', lv: 5 }, sk: { name: '摩天樓', en: 'Skyscraper', lv: 5 },
-    xy: { name: 'XY-Wing', en: 'XY 翼', lv: 5 }, sf: { name: '劍魚', en: 'Swordfish', lv: 5 }
+    fh: { name: $t`最後一格`, en: $t`Full house`, lv: 1 }, hb: { name: $t`宮摒除`, en: $t`Hidden single（宮）`, lv: 1 },
+    hl: { name: $t`行列摒除`, en: $t`Hidden single（行列）`, lv: 2 }, ns: { name: $t`唯一餘數`, en: $t`Naked single`, lv: 2 },
+    pt: { name: $t`區塊摒除`, en: $t`Locked candidates`, lv: 3 }, np: { name: $t`數對`, en: $t`Naked pair`, lv: 3 },
+    hp: { name: $t`隱性數對`, en: $t`Hidden pair`, lv: 4 }, nt: { name: $t`三數組`, en: $t`Naked triple`, lv: 4 },
+    xw: { name: 'X-Wing', en: $t`矩形摒除`, lv: 5 }, sk: { name: $t`摩天樓`, en: $t`Skyscraper`, lv: 5 },
+    xy: { name: 'XY-Wing', en: $t`XY 翼`, lv: 5 }, sf: { name: $t`劍魚`, en: $t`Swordfish`, lv: 5 }
   };
   /* 哪些已填的格子擋住了 unit 裡的 d */
   function blockers(g, u, d, keep) {
@@ -201,23 +202,23 @@
   function explain(s, g, c) {
     const d = s.digits[0], T = TECH[s.t].name, U = s.units.map(uname), V = (s.covers || []).map(uname);
     switch (s.t) {
-      case 'fh': return { area: `${U[0]}快填滿了。`, why: `${U[0]}只剩一個空格，1 到 9 只缺 ${d}。`, act: `把 ${d} 填進亮起來的那一格。` };
+      case 'fh': return { area: $t`${U[0]}快填滿了。`, why: $t`${U[0]}只剩一個空格，1 到 9 只缺 ${d}。`, act: $t`把 ${d} 填進亮起來的那一格。` };
       case 'hb': case 'hl': {
         const clean = UNITS[s.units[0]].every(i => g[i] || i === s.cells[0] || PEERS[i].some(j => g[j] === d));
-        return { area: `想想 ${d} 在${U[0]}能放哪裡。`, why: `${U[0]}還缺 ${d}。其他空格${clean ? `都被同列、同行或同宮的 ${d} 擋住了` : `不是被別的 ${d} 擋住，就是前面已經排除過 ${d}`}，只剩亮起來的這一格能放。`, act: `把 ${d} 填進亮起來的那一格。` };
+        return { area: $t`想想 ${d} 在${U[0]}能放哪裡。`, why: $t`${U[0]}還缺 ${d}。其他空格${clean ? $t`都被同列、同行或同宮的 ${d} 擋住了` : $t`不是被別的 ${d} 擋住，就是前面已經排除過 ${d}`}，只剩亮起來的這一格能放。`, act: $t`把 ${d} 填進亮起來的那一格。` };
       }
       case 'ns': {
         const seen = [...new Set(PEERS[s.cells[0]].map(j => g[j]).filter(Boolean))].sort();
-        return { area: `數一數${cname(s.cells[0])}還能放哪些數字。`, why: seen.length === 8 ? `這一格的同列、同行、同宮已經出現 ${list(seen)}，只剩 ${d} 能放。` : `這一格的候選數刪到最後只剩 ${d}。`, act: `把 ${d} 填進這一格。` };
+        return { area: $t`數一數${cname(s.cells[0])}還能放哪些數字。`, why: seen.length === 8 ? $t`這一格的同列、同行、同宮已經出現 ${list(seen)}，只剩 ${d} 能放。` : $t`這一格的候選數刪到最後只剩 ${d}。`, act: $t`把 ${d} 填進這一格。` };
       }
-      case 'pt': return { area: `看${U[0]}裡的 ${d}。`, why: `${U[0]}的 ${d} 只可能在亮起來的 ${s.cells.length} 格，而這幾格剛好都在${V[0]}。所以${V[0]}的 ${d} 一定在這裡面，其他位置不會是 ${d}。`, act: `刪掉${V[0]}其他格子的候選數 ${d}。` };
-      case 'np': return { area: `${U[0]}裡有兩格的候選數一模一樣。`, why: `亮起來的兩格都只剩 ${list(s.digits)}。不管誰是誰，這兩個數字一定被它們用掉，${U.join('、')}的其他格子就不能再放。`, act: `刪掉${U.join('、')}其他格子的 ${list(s.digits)}。` };
-      case 'nt': return { area: `${U[0]}裡有三格，合起來只用到三個數字。`, why: `亮起來的三格合起來只有 ${list(s.digits)}。三格剛好分掉三個數字，${U.join('、')}的其他格子就不能再放。`, act: `刪掉${U.join('、')}其他格子的 ${list(s.digits)}。` };
-      case 'hp': return { area: `在${U[0]}找 ${list(s.digits)} 能放的位置。`, why: `在${U[0]}裡，${s.digits[0]} 和 ${s.digits[1]} 都只能放在亮起來的這兩格。這兩格就被它們包下來了，放不進別的數字。`, act: `這兩格只留下 ${list(s.digits)}，其他候選數刪掉。` };
-      case 'xw': return { area: `看${list(U)}裡的 ${d}。`, why: `${list(U)}的 ${d} 都只剩兩個位置，而且剛好對齊在${list(V)}，形成一個長方形。${d} 一定落在對角的兩格，所以${list(V)}都已經有 ${d} 了。`, act: `刪掉${list(V)}其他格子的候選數 ${d}。` };
-      case 'sf': return { area: `看${list(U)}裡的 ${d}。`, why: `${list(U)}的 ${d}，位置全部落在${list(V)}。三條線要放三個 ${d}，剛好把${list(V)}各用掉一個。`, act: `刪掉${list(V)}其他格子的候選數 ${d}。` };
-      case 'sk': return { area: `看${list(U)}裡的 ${d}。`, why: `${list(U)}的 ${d} 都只剩兩個位置，其中一端在${V[0]}對齊。對齊的那端最多只有一格是 ${d}，所以另一端的兩格至少有一格是 ${d}。`, act: `同時看得到另一端那兩格的位置，刪掉候選數 ${d}。` };
-      case 'xy': return { area: `找一格只有 ${list(s.pair)} 的格子當中心。`, why: `中心那格只能是 ${list(s.pair)}。它填 ${s.pair[0]} 或 ${s.pair[1]}，兩翼就會有其中一格變成 ${d}。不管哪一種情況，兩翼至少有一格是 ${d}。`, act: `同時看得到兩翼的格子，刪掉候選數 ${d}。` };
+      case 'pt': return { area: $t`看${U[0]}裡的 ${d}。`, why: $t`${U[0]}的 ${d} 只可能在亮起來的 ${s.cells.length} 格，而這幾格剛好都在${V[0]}。所以${V[0]}的 ${d} 一定在這裡面，其他位置不會是 ${d}。`, act: $t`刪掉${V[0]}其他格子的候選數 ${d}。` };
+      case 'np': return { area: $t`${U[0]}裡有兩格的候選數一模一樣。`, why: $t`亮起來的兩格都只剩 ${list(s.digits)}。不管誰是誰，這兩個數字一定被它們用掉，${U.join($t`、##units`)}的其他格子就不能再放。`, act: $t`刪掉${U.join($t`、##units`)}其他格子的 ${list(s.digits)}。` };
+      case 'nt': return { area: $t`${U[0]}裡有三格，合起來只用到三個數字。`, why: $t`亮起來的三格合起來只有 ${list(s.digits)}。三格剛好分掉三個數字，${U.join($t`、##units`)}的其他格子就不能再放。`, act: $t`刪掉${U.join($t`、##units`)}其他格子的 ${list(s.digits)}。` };
+      case 'hp': return { area: $t`在${U[0]}找 ${list(s.digits)} 能放的位置。`, why: $t`在${U[0]}裡，${s.digits[0]} 和 ${s.digits[1]} 都只能放在亮起來的這兩格。這兩格就被它們包下來了，放不進別的數字。`, act: $t`這兩格只留下 ${list(s.digits)}，其他候選數刪掉。` };
+      case 'xw': return { area: $t`看${list(U)}裡的 ${d}。`, why: $t`${list(U)}的 ${d} 都只剩兩個位置，而且剛好對齊在${list(V)}，形成一個長方形。${d} 一定落在對角的兩格，所以${list(V)}都已經有 ${d} 了。`, act: $t`刪掉${list(V)}其他格子的候選數 ${d}。` };
+      case 'sf': return { area: $t`看${list(U)}裡的 ${d}。`, why: $t`${list(U)}的 ${d}，位置全部落在${list(V)}。三條線要放三個 ${d}，剛好把${list(V)}各用掉一個。`, act: $t`刪掉${list(V)}其他格子的候選數 ${d}。` };
+      case 'sk': return { area: $t`看${list(U)}裡的 ${d}。`, why: $t`${list(U)}的 ${d} 都只剩兩個位置，其中一端在${V[0]}對齊。對齊的那端最多只有一格是 ${d}，所以另一端的兩格至少有一格是 ${d}。`, act: $t`同時看得到另一端那兩格的位置，刪掉候選數 ${d}。` };
+      case 'xy': return { area: $t`找一格只有 ${list(s.pair)} 的格子當中心。`, why: $t`中心那格只能是 ${list(s.pair)}。它填 ${s.pair[0]} 或 ${s.pair[1]}，兩翼就會有其中一格變成 ${d}。不管哪一種情況，兩翼至少有一格是 ${d}。`, act: $t`同時看得到兩翼的格子，刪掉候選數 ${d}。` };
     }
     return { area: T, why: '', act: '' };
   }

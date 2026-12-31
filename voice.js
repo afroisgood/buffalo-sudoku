@@ -16,7 +16,7 @@
 
   const meId = () => rm?.peers().find(p => p.isMe)?.peer || '';
   const inVoice = () => rm ? rm.peers().filter(p => !p.isMe && p.presence?.vc).sort((a, b) => a.peer < b.peer ? -1 : 1).slice(0, MAXP) : [];
-  const nameOf = k => { const p = rm?.peers().find(x => x.peer === k)?.presence; return typeof p?.n === 'string' && p.n.trim() ? p.n.trim().slice(0, 12) : '朋友'; };
+  const nameOf = k => { const p = rm?.peers().find(x => x.peer === k)?.presence; return typeof p?.n === 'string' && p.n.trim() ? p.n.trim().slice(0, 12) : $t`朋友`; };
 
   /* ---------- 連線 ---------- */
   function mk(k, s) {
@@ -103,7 +103,7 @@
     const gum = navigator.mediaDevices.getUserMedia(GUM); // 先要麥克風
     try { const C = window.AudioContext || window.webkitAudioContext; ctx = C ? new C() : null; ctx?.resume(); } catch (e) { ctx = null; }
     while (pool.length < MAXP) { const el = newEl(); el.muted = true; el.srcObject = new MediaStream(); el.play().catch(() => { }); pool.push(el); } // 在按下去的當下解鎖；先靜音，不影響錄音
-    try { mic = await gum; watchMic(); } catch (e) { mic = null; say('沒拿到麥克風，你聽得到大家，但大家聽不到你'); }
+    try { mic = await gum; watchMic(); } catch (e) { mic = null; say($t`沒拿到麥克風，你聽得到大家，但大家聽不到你`); }
     if (r !== rm) { mic?.getTracks().forEach(t => t.stop()); return; }
     on = true; muted = !mic; myMeter = mic ? meter(mic) : null;
     rm.presence({ vc: 1, mu: muted ? 1 : 0 }); lvT = setInterval(levels, 150); sync(rm);
@@ -130,7 +130,7 @@
       if (!mic) { muted = false; rm?.presence({ mu: 0 }); } // 原本沒有麥克風，這次拿到了就直接打開
       t.enabled = !muted; for (const c of pcs.values()) { const sd = c.pc.getSenders().find(x => !x.track || x.track.kind === 'audio'); try { await sd?.replaceTrack(t); } catch (e) { } }
       mic?.getTracks().forEach(x => x.stop()); mic = m; myMeter = meter(mic); watchMic(); micBadAt = 0; setBad(false);
-    } catch (e) { if (byTap) say('還是拿不到麥克風。看看有沒有別的 App 正在用麥克風，或到瀏覽器設定裡允許'); }
+    } catch (e) { if (byTap) say($t`還是拿不到麥克風。看看有沒有別的 App 正在用麥克風，或到瀏覽器設定裡允許`); }
     finally { fixing = 0; }
   }
   function checkMic(now) {
@@ -151,20 +151,20 @@
   const icon = k => IC[k];
   // 按鈕文字寫按下去會做的事；目前狀態看圖示（關著時有斜線）和顏色
   function draw() {
-    const live = on && !muted, lab = live ? '關閉<wbr>麥克風' : '開啟<wbr>麥克風', ps = rm ? inVoice() : [];
+    const live = on && !muted, lab = live ? $t`關閉<wbr>麥克風` : $t`開啟<wbr>麥克風`, ps = rm ? inVoice() : [];
     for (const b of document.querySelectorAll('[data-v=mic]')) {
       b.hidden = !rm; if (!rm) continue;
       const h = icon(live ? 'mic' : 'micoff') + `<span>${lab}</span>`;
       if (b.dataset.k !== h) { b.dataset.k = h; b.innerHTML = h; }
       b.classList.toggle('live', live); b.classList.toggle('talking', talk.has('me'));
-      b.title = live ? '點一下關掉麥克風' : on ? '點一下打開麥克風' : '打開麥克風，和房間裡的人說話';
+      b.title = live ? $t`點一下關掉麥克風` : on ? $t`點一下打開麥克風` : $t`打開麥克風，和房間裡的人說話`;
       if (b.classList.contains('btn')) b.classList.toggle('alt', live);
     }
     const chip = p => { const k = p.peer, c = pcs.get(k), st = c?.pc.connectionState, bad = !c && (fails.get(k) || 0) >= 3, sil = p.presence?.mu;
-      const tip = hush.has(k) ? '你把他靜音了' : !on ? '' : bad ? '連不上' : st !== 'connected' ? '連線中' : c.blocked ? '點一下開始聽' : sil ? '麥克風關著' : p.presence?.mx ? '他的麥克風停了' : c.noRx ? '收不到聲音' : '';
-      return `<button class="vp${talk.has(k) ? ' on' : ''}${on && (hush.has(k) || bad || st !== 'connected') ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="點一下把${esc(nameOf(k))}靜音或取消">${icon(hush.has(k) || sil ? 'micoff' : 'mic')}<span>${esc(nameOf(k))}</span>${tip ? `<small>${tip}</small>` : ''}</button>`; };
-    const blocked = [...pcs.values()].some(c => c.blocked), mine = on && micBad ? '<button class="btn sm" data-v="remic">你的麥克風停了，點這裡重新開啟</button>' : '';
-    const h = !rm ? '' : mine + (ps.length ? `${on ? '' : '<span class="vn">打開麥克風就能聽到他們：</span>'}${ps.map(chip).join('')}${blocked ? '<button class="btn sm" data-v="play">聽不到？點這裡開始播放</button>' : ''}` : on ? '<span class="vn">等朋友也打開麥克風</span>' : '');
+      const tip = hush.has(k) ? $t`你把他靜音了` : !on ? '' : bad ? $t`連不上` : st !== 'connected' ? $t`連線中` : c.blocked ? $t`點一下開始聽` : sil ? $t`麥克風關著` : p.presence?.mx ? $t`他的麥克風停了` : c.noRx ? $t`收不到聲音` : '';
+      return `<button class="vp${talk.has(k) ? ' on' : ''}${on && (hush.has(k) || bad || st !== 'connected') ? ' dim' : ''}" data-v="hush" data-k="${k}" aria-pressed="${hush.has(k)}" title="${$t`點一下把${esc(nameOf(k))}靜音或取消`}">${icon(hush.has(k) || sil ? 'micoff' : 'mic')}<span>${esc(nameOf(k))}</span>${tip ? `<small>${tip}</small>` : ''}</button>`; };
+    const blocked = [...pcs.values()].some(c => c.blocked), mine = on && micBad ? `<button class="btn sm" data-v="remic">${$t`你的麥克風停了，點這裡重新開啟`}</button>` : '';
+    const h = !rm ? '' : mine + (ps.length ? `${on ? '' : `<span class="vn">${$t`打開麥克風就能聽到他們：`}</span>`}${ps.map(chip).join('')}${blocked ? `<button class="btn sm" data-v="play">${$t`聽不到？點這裡開始播放`}</button>` : ''}` : on ? `<span class="vn">${$t`等朋友也打開麥克風`}</span>` : '');
     for (const el of document.querySelectorAll('[data-vp]')) if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = h; }
   }
   // 第一次按：要麥克風、加入語音；之後按：只開關麥克風，還是聽得到大家

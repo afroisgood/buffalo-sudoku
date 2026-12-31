@@ -21,8 +21,8 @@
     return s + line('M-36 -18H226', 7) + R(-20, 214, 230, 18, P.wood);
   };
   const cal = (d, done) => { // 200×250
-    const wk = '日一二三四五六'[d.getDay()];
-    return R(0, 0, 200, 240, P.paper, 3.6, 6, 6) + `<path d="M6 4L198 3L198 52L6 53Z" fill="${P.red}"/>` + [34, 76, 118, 160].map(x => line(`M${x} -12V14`, 5)).join('') + line('M100 -50L60 -8M100 -50L140 -8', 2.4) + `<circle cx="100" cy="-52" r="5" fill="${P.ink}"/><text x="100" y="38" font-size="27" text-anchor="middle" fill="#fff6e0">${d.getMonth() + 1} 月　星期${wk}</text><text x="100" y="158" font-size="112" text-anchor="middle" fill="#33231d" class="num">${d.getDate()}</text>` + (done ? `<g opacity=".88">${paw(150, 138, 1.5, P.red, 14)}</g>` : '');
+    const wk = $t.wk[d.getDay()];
+    return R(0, 0, 200, 240, P.paper, 3.6, 6, 6) + `<path d="M6 4L198 3L198 52L6 53Z" fill="${P.red}"/>` + [34, 76, 118, 160].map(x => line(`M${x} -12V14`, 5)).join('') + line('M100 -50L60 -8M100 -50L140 -8', 2.4) + `<circle cx="100" cy="-52" r="5" fill="${P.ink}"/><text x="100" y="38" font-size="27" text-anchor="middle" fill="#fff6e0">${$t`${d.getMonth() + 1} 月　星期${wk}`}</text><text x="100" y="158" font-size="112" text-anchor="middle" fill="#33231d" class="num">${d.getDate()}</text>` + (done ? `<g opacity=".88">${paw(150, 138, 1.5, P.red, 14)}</g>` : '');
   };
   const shelf = n => { // 300×170
     const c = ['#cf3f35', '#3f7f86', '#f0a13a', '#6f5a94', '#86a95a', '#d9705f', '#3a4a70', '#e6bd4a', '#8a4a2c', '#5f9a8f', '#b85a7d', '#43536b'], H = [118, 104, 124, 96, 112, 122, 100, 116, 108, 126, 98, 114]; let s = '', x = 12;
@@ -48,35 +48,35 @@
   };
   const floor = (w, h, y) => { let s = ''; for (let i = -14; i < 26; i++) s += `M${i * 130} ${h}L${w * .5 + (i * 130 - w * .5) * .42} ${y}`; for (const k of [.12, .32, .62]) s += `M-900 ${y + (h - y) * k}H${w + 900}`; return `<path d="M-900 ${y}H${w + 900}V${h + 600}H-900Z" fill="${P.floor}"/><path d="${s}" stroke="${P.tile}" stroke-width="3" fill="none" opacity=".8"/>` + `<path d="M-900 ${y - 14}H${w + 900}V${y}H-900Z" fill="${P.wood}"/>` + line(`M-900 ${y - 14}H${w + 900}M-900 ${y}H${w + 900}`, 3); };
   const wallTex = (w, y) => { let s = ''; for (let i = 0; i < 90; i++) { const a = (i * 197) % (w + 1200) - 600, b = (i * 83) % (y - 40) + 10; s += `M${a} ${b}l${14 + i % 9} ${-9 - i % 5}`; } return `<path d="${s}" stroke="${P.wall2}" stroke-width="5" stroke-linecap="round" fill="none"/>`; };
-  const pet = (k, name, svg, x, y, w, h) => `<g class="pet" data-a="poke" data-k="${k}" role="button" tabindex="0" aria-label="摸摸${name}"><g filter="url(#rough2)">${svg.replace(/<svg class="[^"]*"/, `<svg x="${x}" y="${y}" width="${w}" height="${h}"`)}</g></g>`;
+  const pet = (k, name, svg, x, y, w, h) => `<g class="pet" data-a="poke" data-k="${k}" role="button" tabindex="0" aria-label="${$t`摸摸${name}`}"><g filter="url(#rough2)">${svg.replace(/<svg class="[^"]*"/, `<svg x="${x}" y="${y}" width="${w}" height="${h}"`)}</g></g>`;
 
   /* tall：手機直式構圖 */
   window.SCENE = (o) => {
     P = o.night ? NIGHT : DAY; const A = window.ART, m = o.night ? { f: 'ok', r: 'sleep', d: 'ok' } : { f: o.done ? 'happy' : 'ok', r: 'ok', d: o.done ? 'happy' : 'ok' };
     const defs = `<defs><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" xChannelSelector="R" yChannelSelector="G" scale="7"/></filter><filter id="rough2" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="9"/><feDisplacementMap in="SourceGraphic" xChannelSelector="R" yChannelSelector="G" scale="3.500"/></filter></defs>`;
     const L = {
-      cal: (x, y, k, t) => link('daily', `今天的題目，${o.lv}${o.done ? '，已完成' : ''}`, g(x, y, k, cal(o.date, o.done)), tag(x + 100 * k, y + 196 * k, o.done ? '今天寫完了' : o.cur ? '繼續今天的題目' : '今天的題目', t, -3, o.done ? o.done : o.lv + (o.streak ? `，連續 ${o.streak} 天` : ''))),
-      shelf: (x, y, k, t) => link('learn', '課程，十二種技巧', g(x, y, k, shelf(o.books)), tag(x + 150 * k, y + 166 * k, '課程：十二種技巧', t, 1.5, o.next)),
-      chart: (x, y, k, t) => link('stats', '紀錄', g(x, y, k, `<g transform="rotate(3)">${chart(o.bars)}</g>`), tag(x + 62 * k, y + 176 * k, '紀錄', t, 3)),
-      door: (x, y, k, t, ty = 300) => link('race', '比賽', g(x, y, k, door()), tag(x + 95 * k, y + ty * k, '出門比賽', t, -4)),
-      table: (x, y, k, t) => link('play', o.cont ? '繼續上次的題目' : '解題', g(x, y, k, table(o.cont)), tag(x + 160 * k, y + 108 * k, o.cont ? '繼續上次那題' : '自己選一題', t, -1.5, o.cont || '')),
-      timer: (x, y, k, t) => link('sprint', '60 秒快眼', g(x, y, k, timer()), tag(x + 38 * k, y - 46 * k, '60 秒快眼', t, 4))
+      cal: (x, y, k, t) => link('daily', $t`今天的題目，${o.lv}${o.done ? $t`，已完成` : ''}`, g(x, y, k, cal(o.date, o.done)), tag(x + 100 * k, y + 196 * k, o.done ? $t`今天寫完了` : o.cur ? $t`繼續今天的題目` : $t`今天的題目`, t, -3, o.done ? o.done : o.lv + (o.streak ? $t`，連續 ${o.streak} 天` : ''))),
+      shelf: (x, y, k, t) => link('learn', $t`課程，十二種技巧`, g(x, y, k, shelf(o.books)), tag(x + 150 * k, y + 166 * k, $t`課程：十二種技巧`, t, 1.5, o.next)),
+      chart: (x, y, k, t) => link('stats', $t`紀錄`, g(x, y, k, `<g transform="rotate(3)">${chart(o.bars)}</g>`), tag(x + 62 * k, y + 176 * k, $t`紀錄`, t, 3)),
+      door: (x, y, k, t, ty = 300) => link('race', $t`比賽`, g(x, y, k, door()), tag(x + 95 * k, y + ty * k, $t`出門比賽`, t, -4)),
+      table: (x, y, k, t) => link('play', o.cont ? $t`繼續上次的題目` : $t`解題`, g(x, y, k, table(o.cont)), tag(x + 160 * k, y + 108 * k, o.cont ? $t`繼續上次那題` : $t`自己選一題`, t, -1.5, o.cont || '')),
+      timer: (x, y, k, t) => link('sprint', $t`60 秒快眼`, g(x, y, k, timer()), tag(x + 38 * k, y - 46 * k, $t`60 秒快眼`, t, 4))
     };
     const bg = (w, h, y) => `<rect x="-900" y="-600" width="${w + 1800}" height="${h + 600}" fill="${P.wall}"/>${wallTex(w, y)}${floor(w, h, y)}`, glow = (x, y, r) => o.night ? `<defs><radialGradient id="lg"><stop offset="0" stop-color="#ffdf8a" stop-opacity=".55"/><stop offset="1" stop-color="#ffdf8a" stop-opacity="0"/></radialGradient></defs><circle cx="${x}" cy="${y}" r="${r}" fill="url(#lg)"/>` : '';
-    if (!o.tall) return `<svg viewBox="0 0 1280 720" role="group" aria-label="三隻的家">${defs}${bg(1280, 720, 486)}${glow(620, 250, 420)}<g filter="url(#rough)">${g(64, 66, 1, win(o.night))}</g>
+    if (!o.tall) return `<svg viewBox="0 0 1280 720" role="group" aria-label="${$t`三隻的家`}">${defs}${bg(1280, 720, 486)}${glow(620, 250, 420)}<g filter="url(#rough)">${g(64, 66, 1, win(o.night))}</g>
       ${L.cal(336, 92, 1, 25)}${L.shelf(590, 84, .98, 23)}${L.chart(930, 96, .9, 22)}${L.door(1058, 92, .98, 26, 6)}
       ${pet('d', 'didi', A.sit(4, m.d), 108, 108, 128, 175)}
       <g filter="url(#rough)"><path d="M10 700H420L440 640H0Z" fill="${P.shade}"/></g>${pet('r', 'rayray', A.peek(1, m.r), 216, 311, 134, 155)}<g filter="url(#rough)">${g(-14, 420, 1, sofa())}</g>
       
       <ellipse cx="650" cy="668" rx="200" ry="16" fill="${P.shade}"/>${L.table(474, 496, 1, 24)}${L.timer(760, 474, .8, 21)}
       <g filter="url(#rough)"><ellipse cx="1176" cy="704" rx="80" ry="12" fill="${P.shade}"/>${g(1098, 384, .98, fan())}</g>
-      <ellipse cx="974" cy="652" rx="140" ry="18" fill="${P.shade}"/>${pet('f', '巴福柔', A.sit(0, m.f), 838, 292, 269, 368)}</svg>`;
-    return `<svg viewBox="0 0 640 1010" role="group" aria-label="三隻的家">${defs}${bg(640, 1010, 640)}${glow(340, 340, 360)}<g filter="url(#rough)">${g(44, 52, .84, win(o.night))}</g>
+      <ellipse cx="974" cy="652" rx="140" ry="18" fill="${P.shade}"/>${pet('f', $t`巴福柔`, A.sit(0, m.f), 838, 292, 269, 368)}</svg>`;
+    return `<svg viewBox="0 0 640 1010" role="group" aria-label="${$t`三隻的家`}">${defs}${bg(640, 1010, 640)}${glow(340, 340, 360)}<g filter="url(#rough)">${g(44, 52, .84, win(o.night))}</g>
       ${L.cal(262, 72, .98, 27)}${L.chart(494, 60, .86, 26)}${pet('d', 'didi', A.sit(4, m.d), 72, 72, 120, 164)}
       ${L.shelf(206, 330, .74, 25)}${L.door(466, 286, .86, 28, 6)}
       ${pet('r', 'rayray', A.peek(1, m.r), 38, 466, 134, 155)}<g filter="url(#rough)">${g(-120, 580, .8, sofa())}</g>
       
       <ellipse cx="196" cy="972" rx="186" ry="15" fill="${P.shade}"/>${L.table(34, 806, .98, 27)}${L.timer(284, 776, .74, 25)}
-      <ellipse cx="514" cy="984" rx="128" ry="16" fill="${P.shade}"/>${pet('f', '巴福柔', A.sit(0, m.f), 388, 648, 250, 342)}</svg>`;
+      <ellipse cx="514" cy="984" rx="128" ry="16" fill="${P.shade}"/>${pet('f', $t`巴福柔`, A.sit(0, m.f), 388, 648, 250, 342)}</svg>`;
   };
 })();
