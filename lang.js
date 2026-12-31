@@ -34,6 +34,6 @@
   let want = null; try { want = localStorage.getItem(KEY); if (!want && localStorage.getItem('xiaohei-sudoku-v1')) want = 'zh-Hant'; } catch (e) { }
   if (!NAMES[want]) { const a = (navigator.languages || []).map(l => l.slice(0, 2).toLowerCase()); want = a.includes('zh') ? 'zh-Hant' : a.find(l => NAMES[l]) || 'en'; }
   if (want !== 'zh-Hant') document.write(`<script src="lang-${want}.js"><\/script>`);
-  const font = { en: 'Nunito:wght@500;700;800', ja: 'Zen+Maru+Gothic:wght@500;700', ko: 'Nanum+Gothic:wght@400;700' }[want];
-  if (font) document.write(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${font}&display=swap" media="print" onload="this.media='all'">`);
+  /* 像素字型分語言下載：漢字的寫法不同，也只抓用得到的字（fonts/px-語言.css） */
+  document.write(`<link rel="stylesheet" href="fonts/px-${{ 'zh-Hant': 'zh' }[want] || want}.css">`);
 })();

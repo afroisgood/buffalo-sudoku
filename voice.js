@@ -146,9 +146,7 @@
   }
 
   /* ---------- 介面：麥克風按鈕和名單由 app.js 放在房間頁、比賽盤面的工具列裡（data-v="mic"、data-vp），這裡只負責填內容 ---------- */
-  const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>', IC = { mic: svg(MIC), micoff: svg(MIC + '<path d="M4 4l16 16"/>') };
-  const icon = k => IC[k];
+  const icon = k => window.ART.ic(k);
   // 按鈕文字寫按下去會做的事；目前狀態看圖示（關著時有斜線）和顏色
   function draw() {
     const live = on && !muted, lab = live ? $t`關閉<wbr>麥克風` : $t`開啟<wbr>麥克風`, ps = rm ? inVoice() : [];

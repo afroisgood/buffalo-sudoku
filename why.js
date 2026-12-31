@@ -15,15 +15,15 @@
     for (const c of o.cols || []) h += `<rect x="${c * z}" y="0" width="${z}" height="${W}" class="mc"/>`;
     for (const b of o.boxes || []) h += `<rect x="${b % 3 * 3 * z}" y="${(b / 3 | 0) * 3 * z}" width="${3 * z}" height="${3 * z}" class="mr"/>`;
     for (const i of o.del || []) { const [x, y] = xy(i); h += `<rect x="${x}" y="${y}" width="${z}" height="${z}" class="md"/>`; }
-    for (let k = 0; k <= 9; k++) h += `<path d="M${k * z} 0V${W}M0 ${k * z}H${W}" stroke-width="${k % 3 ? .6 : 1.8}" class="ml"/>`;
+    for (let k = 0; k <= 9; k++) h += `<path d="M${k * z} 0V${W}M0 ${k * z}H${W}" stroke-width="${k % 3 ? .6 : 2}" class="ml"/>`;
     for (const [i, d] of Object.entries(o.g || {})) { const [x, y] = xy(+i); h += `<text x="${x + z / 2}" y="${y + z / 2 + 5.5}" class="mg">${d}</text>`; }
     for (const [i, t] of Object.entries(o.c || {})) { if (yes[i] !== undefined) continue; const [x, y] = xy(+i); h += `<text x="${x + z / 2}" y="${y + z / 2 + 3.5}" class="mcn${String(t).length > 3 ? ' sm' : ''}">${t}</text>`; }
     for (const i of new Set([...Object.keys(o.mark || {}), ...Object.keys(yes)].map(Number))) {
       const [x, y] = xy(i), no = (o.no || []).includes(i), v = yes[i];
-      h += `<rect x="${x + 2}" y="${y + 2}" width="${z - 4}" height="${z - 4}" rx="5" class="${v !== undefined ? 'my' : no ? 'mn' : 'mk'}"/>`;
+      h += `<rect x="${x + 2}" y="${y + 2}" width="${z - 4}" height="${z - 4}" class="${v !== undefined ? 'my' : no ? 'mn' : 'mk'}"/>`;
       if (v !== undefined || o.mark?.[i]) h += `<text x="${x + z / 2}" y="${y + z / 2 + 5}" class="mt">${v !== undefined ? v : o.mark[i]}</text>`;
     }
-    for (const i of o.no || []) if (!(o.mark || {})[i] && yes[i] === undefined) { const [x, y] = xy(i); h += `<rect x="${x + 2}" y="${y + 2}" width="${z - 4}" height="${z - 4}" rx="5" class="mn"/>`; }
+    for (const i of o.no || []) if (!(o.mark || {})[i] && yes[i] === undefined) { const [x, y] = xy(i); h += `<rect x="${x + 2}" y="${y + 2}" width="${z - 4}" height="${z - 4}" class="mn"/>`; }
     for (const i of [...(o.no || []), ...(o.x || [])]) { const [x, y] = xy(i), s = (o.no || []).includes(i) ? 5 : 6; h += `<path d="M${x + s} ${y + s}L${x + z - s} ${y + z - s}${(o.x || []).includes(i) ? `M${x + z - s} ${y + s}L${x + s} ${y + z - s}` : ''}" class="mx"/>`; }
     return h + '</svg>';
   }
