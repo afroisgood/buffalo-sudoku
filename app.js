@@ -207,7 +207,7 @@ const npadHTML = () => `<div class="npad" id="npad" role="group" aria-label="${$
 function vGame() {
   if (!G) { go('play'); return; }
   const t = timed(G), rc = G.kind === 'race', key = (a, l, x = '', c = '') => `<button class="key ${c}" data-a="${a}" ${x}>${l}</button>`, kd = $t`${KIND(G)}，${LV[G.lv]}`, box = (id, on, l) => `<label class="ck"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${l}</label>`;
-  main.innerHTML = `<div class="fight ${t ? 'timed' : ''}" id="fight"><h1 class="sr">${kd}</h1>${window.SCENE.stage(who(), G.lv)}
+  main.innerHTML = `<div class="fight ${t ? 'timed' : ''} ${rc ? 'vs' : ''}" id="fight"><h1 class="sr">${kd}</h1>${window.SCENE.stage(who(), G.lv)}
   <div class="hpb pn"><div class="hd"><span>${$t`${LV[G.lv]}石像`}</span><span id="lf"></span></div><div class="life"><i id="lb"></i></div><span id="er" role="status"></span></div>
   <div class="hud">${rc ? `<div class="foes" id="trk"></div><p class="nfoe" id="nf"></p>` : `<div class="kd pn ${kd.length > ($t.lang === 'en' ? 14 : 6) ? 'long' : ''}">${kd}</div>`}<div class="tm pn" id="tm" role="timer"></div>${t ? key('menu', ic('gear'), `id="bmenu" aria-expanded="false" aria-label="${$t`設定`}" title="${$t`設定`}"`, 'gear') : key('pause', $t`暫停`, 'id="bps"') + key('menu', $t`設定`, 'id="bmenu" aria-expanded="false"')}</div>
   ${npadHTML()}<div class="brd"><div id="bd"></div><div id="ps"></div></div>${padHTML('pad', !t)}
@@ -779,11 +779,11 @@ function raceDone(t) {
 }
 /* 對手的卡片：他那隻石像的血條，分成十小段，看得出快慢但不會寫剩幾格；只算填了幾格，不管對錯。填滿了還沒交卷就寫「準備交卷」。設定裡可以關掉，關掉就只說還在打 */
 const foeBar = () => st.opt.foe !== false, left = p => p.pr >= 100 ? 0 : Math.max(1, Math.ceil((100 - p.pr) / 10)), seen = {};
-const stOf = p => p.kk ? $t`請出##st` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : p.s === 'done' ? clock(p.t) : !foeBar() ? $t`戰鬥中` : !left(p) ? `<span class="rdy">${$t`準備交卷`}</span>` : `<span class="gbar" role="img" aria-label="${$t`石像的血剩 ${left(p) * 10}%`}"><b style="--n:${left(p)}"></b>${A.gol(codeLv(race.code))}</span>`;
+const stOf = p => p.kk ? $t`請出##st` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : p.s === 'done' ? (p.t < 36e5 ? clock(p.t) : `<small>${clock(p.t)}</small>`) : !foeBar() ? $t`戰鬥中` : !left(p) ? `<span class="rdy">${$t`準備交卷`}</span>` : `<span class="gbar" role="img" aria-label="${$t`石像的血剩 ${left(p) * 10}%`}"><b style="--n:${left(p)}"></b>${A.gol(codeLv(race.code))}</span>`;
 const foe = p => `<div data-p="${esc(p.id)}" class="foe pn ${p.off || p.s === 'quit' ? 'off' : p.s === 'done' ? 'fin' : ''}">${A.head(p.a)}<div><span>${esc(p.n)}</span><span class="s">${stOf(p)}</span></div></div>`;
 function drawTrack(el = $('#trk')) {
   if (!el) return; const mine = route() === 'game', a = runners().filter(p => !(mine && p.me) && p.r === race.round && ['play', 'done', 'quit'].includes(p.s)), h = a.map(foe).join(''), n = a.filter(p => p.s === 'play' && !p.off).length, nf = $('#nf');
-  if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = mine ? h : `<div class="foes">${h}</div>`; el.classList.toggle('foeb', foeBar()); for (const p of a) { const k = race.code + race.round + p.id, n = left(p); if (n < (seen[k] ?? 10) && p.s === 'play') el.querySelector(`[data-p="${CSS.escape(p.id)}"]`)?.classList.add('hit'); seen[k] = n; } } if (nf) nf.textContent = !n ? $t`只剩你了` : !foeBar() ? $t`${n} 人戰鬥中` : a.some(p => p.s === 'play' && !p.off && !left(p)) ? $t`有人準備交卷` : $t`對手的石像`;
+  if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = mine ? h : `<div class="foes">${h}</div>`; el.classList.toggle('foeb', foeBar()); for (const p of a) { const k = race.code + race.round + p.id, n = left(p); if (n < (seen[k] ?? 10) && p.s === 'play') el.querySelector(`[data-p="${CSS.escape(p.id)}"]`)?.classList.add('hit'); seen[k] = n; } } if (nf) nf.textContent = !n ? $t`只剩你了` : !foeBar() ? $t`${n} 人戰鬥中` : $t`對手的石像`;
 }
 function vRoom() {
   if (!race.bot && location.hash !== '#race-' + race.code) { history.replaceState(null, '', '#race-' + race.code); race.hc = race.code; } // 重新整理或按上一頁還能回到這一間
