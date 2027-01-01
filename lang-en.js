@@ -853,5 +853,10 @@ $t.set({ sp: " ", ms: 55, wk: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] }, {
 "黃色": "Yellow",
 "湖水綠": "Teal",
 "白色": "White",
-"深藍色": "Navy"
+"深藍色": "Navy",
+"顯示對手進度": "Show rivals' progress",
+"準備交卷": "All filled",
+"石像的血剩 {0}%": "Golem HP: {0}%",
+"有人準備交卷": "Board filled!",
+"對手的石像": "Rival golems"
 });

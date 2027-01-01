@@ -34,5 +34,8 @@
     const r = IC[k].split('|'), w = r[0].length, h = r.length, d = path[k] || (path[k] = r.map((l, y) => [...l.matchAll(/#+/g)].map(m => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`).join('')).join(''));
     return `<svg class="px ${cls}" viewBox="0 0 ${w} ${h}" style="--w:${w};--h:${h}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}"/></svg>`;
   };
-  window.ART = { CH, SHOW, man, head, bust, sit, run, mini, ic };
+  /* 小小的石像頭：放在對手的血條後面，說明這是他那隻石像的血。l 是難度 1–5 */
+  const GC = [0, '#a9dcc2', '#b9a5e0', '#bfe1f7', '#ee9a72', '#7a70b4'], GOL = ['..oooooo..', '.obbbbbbo.', 'obbbbbbbbo', 'obddddddbo', 'obdyddydbo', 'obddddddbo', 'obbbbbbbbo', '.oooooooo.'];
+  const gol = l => `<svg class="gol" viewBox="0 0 10 8" shape-rendering="crispEdges" aria-hidden="true">${GOL.map((r, y) => [...r].map((c, x) => c === '.' ? '' : `<path fill="${{ o: '#2b3a67', b: GC[l] || GC[2], d: '#3b2f5c', y: '#ffd23f' }[c]}" d="M${x} ${y}h1v1h-1z"/>`).join('')).join('')}</svg>`;
+  window.ART = { gol, CH, SHOW, man, head, bust, sit, run, mini, ic };
 })();

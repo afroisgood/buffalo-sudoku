@@ -203,7 +203,7 @@ const full = g => g.v.every(Boolean);
 const KIND = g => g.kind === 'daily' ? $t`每日一題` : g.kind === 'race' ? $t`第 ${g.round} 局` : g.kind === 'chal' ? $t`挑戰 ${g.code}` : $t`自由練習`;
 const padHTML = (cls, n) => `<div class="${cls}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button class="key" data-a="d" data-d="${d}" aria-label="${$t`填 ${d}`}">${d}${n ? '<small></small>' : ''}</button>`).join('')}</div>`;
 const npadHTML = () => `<div class="npad" id="npad" role="group" aria-label="${$t`筆記`}"><button class="many" data-a="many" id="bmany" aria-pressed="false">${$t`多選`}</button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-a="n" data-d="${d}" aria-label="${$t`筆記 ${d}`}">${d}</button>`).join('')}</div>`;
-/* 戰鬥畫面：左邊（手機是上面）自己打自己的石像，右邊是盤面。對手只看得到還在不在打，看不到進度 */
+/* 戰鬥畫面：左邊（手機是上面）自己打自己的石像，右邊是盤面。對手看得到大概的進度，看不到剩幾格 */
 function vGame() {
   if (!G) { go('play'); return; }
   const t = timed(G), rc = G.kind === 'race', key = (a, l, x = '', c = '') => `<button class="key ${c}" data-a="${a}" ${x}>${l}</button>`, kd = $t`${KIND(G)}，${LV[G.lv]}`, box = (id, on, l) => `<label class="ck"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${l}</label>`;
@@ -213,7 +213,7 @@ function vGame() {
   ${npadHTML()}<div class="brd"><div id="bd"></div><div id="ps"></div></div>${padHTML('pad', !t)}
   <div class="tools">${t ? key('quit', $t`退出`) + (rc ? '<button class="key" data-v="mic" hidden></button>' : '') : ''}${key('del', $t`擦掉`)}${key('undo', $t`復原`, 'id="bundo"')}${key('redo', $t`重做`, 'id="bredo"')}${t ? key('sub', $t`交卷`, 'id="bsub"') : key('check', $t`檢查`) + key('auto', $t`一鍵筆記`, 'id="bauto"') + key('hint', '', 'id="bhint"', 'hot')}</div>
   <div class="say0"><div class="tell2" id="bub"></div><div class="acts" id="acts"></div></div>${rc ? '<div class="vpeers" data-vp></div>' : ''}
-  <div class="menu pn" id="menu" hidden><p class="mute">${kd}</p>${box('onote', notesOn(), $t`使用筆記`)}${t ? '' : box('oerr', st.opt.err, $t`填錯馬上告訴我`)}${mute() ? `<p class="mute">${$t`選了捏的人，戰鬥中不會有對話。`}</p>` : box('otalk', talkOn(), $t`三隻可以講話`)}
+  <div class="menu pn" id="menu" hidden><p class="mute">${kd}</p>${box('onote', notesOn(), $t`使用筆記`)}${t ? '' : box('oerr', st.opt.err, $t`填錯馬上告訴我`)}${mute() ? `<p class="mute">${$t`選了捏的人，戰鬥中不會有對話。`}</p>` : box('otalk', talkOn(), $t`三隻可以講話`)}${rc ? box('ofoe', foeBar(), $t`顯示對手進度`) : ''}
   <div class="seg" role="group" aria-label="${$t`語言`}">${Object.entries($t.names).map(([k, n]) => `<button data-a="lang" data-l="${k}" lang="${k}" aria-pressed="${k === $t.lang}">${n}</button>`).join('')}</div>${rc ? '<div class="vpeers" data-vp></div>' : ''}
   <div class="duo"><button class="btn alt sm" data-a="bye">${t ? $t`回首頁` : $t`先離開，下次再解`}</button><button class="btn sm" data-a="menu">${$t`回到盤面`}</button></div></div></div>`;
   gold = null;
@@ -224,6 +224,7 @@ function vGame() {
     over: a => { act = Date.now(); pickAll(a); drawGame(); }
   });
   const o = $('#oerr'); if (o) o.onchange = () => { st.opt.err = o.checked; save(); drawGame(); };
+  if ($('#ofoe')) $('#ofoe').onchange = e => { st.opt.foe = e.target.checked; save(); drawTrack(); };
   if ($('#otalk')) $('#otalk').onchange = e => { st.opt.talk = e.target.checked; save(); if (!talkOn()) hush(); };
   $('#onote').onchange = e => { st.opt.note = e.target.checked; save(); unpick(); drawGame(); };
   on({ d: b => put(+b.dataset.d), n: b => note(+b.dataset.d), many: () => setMany(!many), sub: submit, del: erase, undo: () => travel('hist', 'fut'), redo: () => travel('fut', 'hist'), hint: () => H?.stage > 1 ? doHint() : hint(), more: () => hint(), do: doHint, menu: () => showMenu(), bye: () => go(t ? 'home' : 'play'), lang: b => setLang(b.dataset.l), hx: () => { H = null; drawGame(); }, hl: b => { const x = b.dataset.t; go('learn-' + x); }, auto: () => { if (G.done || paused) return; change(() => { G.n = S.candidates(G.v); G.auto = true; }); }, check, pause: togglePause, quit: quitGame });
@@ -776,12 +777,13 @@ function raceDone(t) {
   if (race.rm) race.rm.presence({ s: 'done', t, e: G.err, pr: 100, r: G.round }); if (G.round === 1 && !race.bot) { addRes(G.code, { n: st.name || $t`我`, t, e: G.err, a: who(), v: 2, me: 1 }); save(); } 
   fallen(() => { const wait = !race.bot && runners().some(p => !p.me && !p.off && p.s === 'play' && p.r === race.round); rightDlg(t, G.err, wait); G = null; go('race'); });
 }
-/* 對手的卡片：只說還在打、打完了或離開了，不顯示進度 */
-const stOf = p => p.kk ? $t`請出##st` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : p.s === 'done' ? clock(p.t) : $t`戰鬥中`;
-const foe = p => `<div class="foe pn ${p.off || p.s === 'quit' ? 'off' : p.s === 'done' ? 'fin' : ''}">${A.head(p.a)}<div><span>${esc(p.n)}</span><span class="s">${stOf(p)}</span></div></div>`;
+/* 對手的卡片：他那隻石像的血條，分成十小段，看得出快慢但不會寫剩幾格；只算填了幾格，不管對錯。填滿了還沒交卷就寫「準備交卷」。設定裡可以關掉，關掉就只說還在打 */
+const foeBar = () => st.opt.foe !== false, left = p => p.pr >= 100 ? 0 : Math.max(1, Math.ceil((100 - p.pr) / 10)), seen = {};
+const stOf = p => p.kk ? $t`請出##st` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : p.s === 'done' ? clock(p.t) : !foeBar() ? $t`戰鬥中` : !left(p) ? `<span class="rdy">${$t`準備交卷`}</span>` : `<span class="gbar" role="img" aria-label="${$t`石像的血剩 ${left(p) * 10}%`}"><b style="--n:${left(p)}"></b>${A.gol(codeLv(race.code))}</span>`;
+const foe = p => `<div data-p="${esc(p.id)}" class="foe pn ${p.off || p.s === 'quit' ? 'off' : p.s === 'done' ? 'fin' : ''}">${A.head(p.a)}<div><span>${esc(p.n)}</span><span class="s">${stOf(p)}</span></div></div>`;
 function drawTrack(el = $('#trk')) {
   if (!el) return; const mine = route() === 'game', a = runners().filter(p => !(mine && p.me) && p.r === race.round && ['play', 'done', 'quit'].includes(p.s)), h = a.map(foe).join(''), n = a.filter(p => p.s === 'play' && !p.off).length, nf = $('#nf');
-  if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = mine ? h : `<div class="foes">${h}</div>`; } if (nf) nf.textContent = n ? $t`${n} 人戰鬥中` : $t`只剩你了`;
+  if (el.dataset.k !== h) { el.dataset.k = h; el.innerHTML = mine ? h : `<div class="foes">${h}</div>`; el.classList.toggle('foeb', foeBar()); for (const p of a) { const k = race.code + race.round + p.id, n = left(p); if (n < (seen[k] ?? 10) && p.s === 'play') el.querySelector(`[data-p="${CSS.escape(p.id)}"]`)?.classList.add('hit'); seen[k] = n; } } if (nf) nf.textContent = !n ? $t`只剩你了` : !foeBar() ? $t`${n} 人戰鬥中` : a.some(p => p.s === 'play' && !p.off && !left(p)) ? $t`有人準備交卷` : $t`對手的石像`;
 }
 function vRoom() {
   if (!race.bot && location.hash !== '#race-' + race.code) { history.replaceState(null, '', '#race-' + race.code); race.hc = race.code; } // 重新整理或按上一頁還能回到這一間
@@ -798,7 +800,7 @@ function drawRoom() {
   const el = $('#rl'); if (!el || !race.rm) return; const all = runners(), here = all.filter(p => !p.off), me = here.find(p => p.me) || { s: 'lobby' }, playing = here.some(p => p.s === 'play' && p.r === race.round), fin = all.filter(p => p.r === race.round && race.round && ['play', 'done', 'quit'].includes(p.s)), ready = here.filter(p => p.s === 'ready').length, host = !race.bot && hostOf(all)?.me, can = here.length > 1 && ready === here.length;
   const ST = { lobby: $t`還沒準備`, ready: $t`準備好了`, play: $t`解題中`, done: $t`跑完了`, quit: $t`已退出` };
   const board = G && G.kind === 'race' && !G.done ? `<button class="btn" data-a="back">${$t`回到盤面`}</button>` : '';
-  const html = `${fin.length ? `${!playing ? endLines(me.s === 'quit' ? 'quit' : !fin.some(p => p.me) ? 'watch' : rank(fin)[0].me ? 'win' : 'lose', race.code + race.round) : ''}<h2>${playing ? $t`第 ${race.round} 局進行中` : $t`第 ${race.round} 局結果`}</h2><ul class="who">${rank(fin).map((p, i) => `<li>${p.s === 'done' ? `<span class="no">${i + 1}</span>` : ''}${A.mini(p.a)}<span class="n">${esc(p.n)}${p.me && !race.bot ? $t`（你）` : ''}</span><span class="r">${p.kk ? $t`請出##st` : p.s === 'done' ? `${clock(p.t)}${back(p)}` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : $t`戰鬥中`}</span></li>`).join('')}</ul>` : ''}
+  const html = `${fin.length ? `${!playing ? endLines(me.s === 'quit' ? 'quit' : !fin.some(p => p.me) ? 'watch' : rank(fin)[0].me ? 'win' : 'lose', race.code + race.round) : ''}<h2>${playing ? $t`第 ${race.round} 局進行中` : $t`第 ${race.round} 局結果`}</h2><ul class="who">${rank(fin).map((p, i) => `<li>${p.s === 'done' ? `<span class="no">${i + 1}</span>` : ''}${A.mini(p.a)}<span class="n">${esc(p.n)}${p.me && !race.bot ? $t`（你）` : ''}</span><span class="r">${p.kk ? $t`請出##st` : p.s === 'done' ? `${clock(p.t)}${back(p)}` : p.off ? $t`離線` : p.s === 'quit' ? $t`退出##st` : stOf(p)}</span></li>`).join('')}</ul>` : ''}
   ${race.bot ? `<div class="row">${board || (playing ? '' : `<button class="btn" data-a="start">${$t`再來一局`}</button><button class="btn alt" data-a="leave">${$t`換對手或難度`}</button>`)}</div>` : `<h2>${fin.length ? $t`下一局` : $t`房間裡有 ${here.length} 人，最多 ${MAX} 人`}</h2><ul class="who">${here.map(p => `<li>${A.mini(p.a)}<span class="n">${esc(p.n)}${p.me ? $t`（你）` : ''}</span><span class="r">${playing || p.s === 'ready' ? ST[p.s] || $t`剛加入` : ST.lobby}</span>${host && !p.me ? `<button class="btn alt sm" data-a="kick" data-p="${esc(p.id)}" aria-label="${$t`把${esc(p.n)}請出房間`}">${$t`請出`}</button>` : ''}</li>`).join('')}</ul>${host && here.length > 1 ? `<p class="mute">${$t`你是房主，可以把不認識的人請出房間。`}</p>` : ''}
   ${race.wait && playing ? `<p>${$t`這一局已經開始了，先看大家跑，下一局一起。`}</p>` : here.length < 2 ? `<p>${$t`至少要兩個人才能同時開賽。等朋友的時候，可以先自己解這一題。`}</p>` : ''}
   <div class="row">${board}${playing ? '' : `<button class="btn ${me.s === 'ready' ? 'alt' : ''}" data-a="ready">${me.s === 'ready' ? $t`取消準備` : fin.length ? $t`再來一局` : $t`準備好了`}</button>`}${can && !playing ? `<button class="btn" data-a="start">${$t`全員到齊，開始`}</button>` : ''}${here.length < 2 ? `<button class="btn alt" data-a="solo">${$t`自己先挑戰`}</button>` : ''}</div>${here.length > 1 && !can && !playing ? `<p class="mute">${$t`每個人都按「準備好了」，就可以開始。目前 ${ready}/${here.length}。`}</p>` : ''}`}`;
