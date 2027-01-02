@@ -60,6 +60,8 @@ $t.set({ sp: " ", ms: 55, wk: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] }, {
 "一鍵筆記": "Auto notes",
 "檢查": "Check",
 "填錯馬上告訴我": "Tell me right away when I'm wrong",
+"背景音樂": "Music",
+"開著語音時不會放音樂": "Music stays off while voice chat is on",
 "三隻可以講話": "Let the pets talk",
 "二連！": "Double!",
 "三連！": "Triple!",

@@ -105,11 +105,11 @@
     while (pool.length < MAXP) { const el = newEl(); el.muted = true; el.srcObject = new MediaStream(); el.play().catch(() => { }); pool.push(el); } // 在按下去的當下解鎖；先靜音，不影響錄音
     try { mic = await gum; watchMic(); } catch (e) { mic = null; say($t`沒拿到麥克風，你聽得到大家，但大家聽不到你`); }
     if (r !== rm) { mic?.getTracks().forEach(t => t.stop()); return; }
-    on = true; muted = !mic; myMeter = mic ? meter(mic) : null;
+    on = true; dispatchEvent(new Event('bfs-voice')); muted = !mic; myMeter = mic ? meter(mic) : null;
     rm.presence({ vc: 1, mu: muted ? 1 : 0 }); lvT = setInterval(levels, 150); sync(rm);
   }
   function off(tell) {
-    if (!on) return; on = false;
+    if (!on) return; on = false; dispatchEvent(new Event('bfs-voice'));
     for (const k of [...pcs.keys()]) close(k);
     mic?.getTracks().forEach(t => t.stop()); mic = null; myMeter = null; muted = false; micBad = 0; micBadAt = 0;
     clearInterval(lvT); talk.clear(); pend.clear(); fails.clear(); retry.clear();
@@ -201,5 +201,5 @@
     }
     draw();
   }
-  window.VOICE = { sync, ok: !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) };
+  window.VOICE = { sync, get on() { return on; }, ok: !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) };
 })();

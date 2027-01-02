@@ -213,7 +213,7 @@ function vGame() {
   ${npadHTML()}<div class="brd"><div id="bd"></div><div id="ps"></div></div>${padHTML('pad', !t)}
   <div class="tools">${t ? key('quit', $t`退出`) + (rc ? '<button class="key" data-v="mic" hidden></button>' : '') : ''}${key('del', $t`擦掉`)}${key('undo', $t`復原`, 'id="bundo"')}${key('redo', $t`重做`, 'id="bredo"')}${t ? key('sub', $t`交卷`, 'id="bsub"') : key('check', $t`檢查`) + key('auto', $t`一鍵筆記`, 'id="bauto"') + key('hint', '', 'id="bhint"', 'hot')}</div>
   <div class="say0"><div class="tell2" id="bub"></div><div class="acts" id="acts"></div></div>${rc ? '<div class="vpeers" data-vp></div>' : ''}
-  <div class="menu pn" id="menu" hidden><p class="mute">${kd}</p>${box('onote', notesOn(), $t`使用筆記`)}${t ? '' : box('oerr', st.opt.err, $t`填錯馬上告訴我`)}${mute() ? `<p class="mute">${$t`選了捏的人，戰鬥中不會有對話。`}</p>` : box('otalk', talkOn(), $t`三隻可以講話`)}${rc ? box('ofoe', foeBar(), $t`顯示對手進度`) : ''}
+  <div class="menu pn" id="menu" hidden><p class="mute">${kd}</p>${box('onote', notesOn(), $t`使用筆記`)}${t ? '' : box('oerr', st.opt.err, $t`填錯馬上告訴我`)}${mute() ? `<p class="mute">${$t`選了捏的人，戰鬥中不會有對話。`}</p>` : box('otalk', talkOn(), $t`三隻可以講話`)}${M ? box('omus', musicOn(), $t`背景音樂`) : ''}${rc ? box('ofoe', foeBar(), $t`顯示對手進度`) : ''}
   <div class="seg" role="group" aria-label="${$t`語言`}">${Object.entries($t.names).map(([k, n]) => `<button data-a="lang" data-l="${k}" lang="${k}" aria-pressed="${k === $t.lang}">${n}</button>`).join('')}</div>${rc ? '<div class="vpeers" data-vp></div>' : ''}
   <div class="duo"><button class="btn alt sm" data-a="bye">${t ? $t`回首頁` : $t`先離開，下次再解`}</button><button class="btn sm" data-a="menu">${$t`回到盤面`}</button></div></div></div>`;
   gold = null;
@@ -225,6 +225,7 @@ function vGame() {
   });
   const o = $('#oerr'); if (o) o.onchange = () => { st.opt.err = o.checked; save(); drawGame(); };
   if ($('#ofoe')) $('#ofoe').onchange = e => { st.opt.foe = e.target.checked; save(); drawTrack(); };
+  if ($('#omus')) $('#omus').onchange = e => setMusic(e.target.checked);
   if ($('#otalk')) $('#otalk').onchange = e => { st.opt.talk = e.target.checked; save(); if (!talkOn()) hush(); };
   $('#onote').onchange = e => { st.opt.note = e.target.checked; save(); unpick(); drawGame(); };
   on({ d: b => put(+b.dataset.d), n: b => note(+b.dataset.d), many: () => setMany(!many), sub: submit, del: erase, undo: () => travel('hist', 'fut'), redo: () => travel('fut', 'hist'), hint: () => H?.stage > 1 ? doHint() : hint(), more: () => hint(), do: doHint, menu: () => showMenu(), bye: () => go(t ? 'home' : 'play'), lang: b => setLang(b.dataset.l), hx: () => { H = null; drawGame(); }, hl: b => { const x = b.dataset.t; go('learn-' + x); }, auto: () => { if (G.done || paused) return; change(() => { G.n = S.candidates(G.v); G.auto = true; }); }, check, pause: togglePause, quit: quitGame });
@@ -362,7 +363,7 @@ function doHint() {
 function togglePause() {
   if (G.done) return; paused = !paused; last = Date.now(); showMenu(false); $('#bps').textContent = paused ? $t`繼續##hud` : $t`暫停`;
   $('#ps').innerHTML = paused ? `<div class="pause">${A.bust(who(), 'sleep')}<p>${$t`休息一下，時間停住了。`}</p><button class="btn" data-a="pause">${$t`繼續`}</button></div>` : '';
-  $('#bd').style.visibility = paused ? 'hidden' : ''; $('#fight').classList.toggle('rest', paused); persist();
+  $('#bd').style.visibility = paused ? 'hidden' : ''; $('#fight').classList.toggle('rest', paused); persist(); music();
 }
 function drawGame() {
   if (!G || route() !== 'game' || !gb) return;
@@ -386,7 +387,7 @@ function drawGame() {
   const lf = G.v.filter(x => !x).length; $('#lf').textContent = $t`還剩 ${lf} 格`; $('#lb').style.setProperty('--w', (G.done ? 0 : Math.max(2, lf / G.p.filter(x => !x).length * 100)) + '%');
   const bh = $('#bhint'); if (bh) bh.textContent = !s ? $t`提示` : H.stage < 2 ? $t`原因` : s.place ? $t`填入` : $t`刪掉`;
   $$('#stg .gold').forEach((e, b) => { e.classList.toggle('lit', box[b] && (e.classList.contains('lit') || !!gold && !gold[b])); e.classList.toggle('on', box[b]); }); gold = box;
-  drawSay();
+  drawSay(); music();
 }
 /* 對話框：提示和訊息優先，其次是三隻的閒聊，都沒有時說目前的戰況 */
 function drawSay() {
@@ -421,7 +422,7 @@ function finish() {
   st.games[G.id] = { k: G.kind, lv: G.lv, t, e: G.err, h: G.hints, ts: Date.now() };
   if (G.kind === 'daily' && !st.daily[G.date]) st.daily[G.date] = { t, e: G.err, h: G.hints, lv: G.lv };
   if (G.kind !== 'race') delete st.cur[G.kind];
-  strike('leap over', $t`打倒！`);
+  strike('leap over', $t`打倒！`); if (musicOk()) M.win();
   if (G.kind === 'chal') { addRes(G.code, { n: st.name || $t`我`, t, e: G.err, a: who(), v: 2, me: 1 }); save(true); drawGame(); fallen(() => { const c = G.code; rightDlg(t, G.err, false); G = null; race.code = c; go('race'); }); return; }
   save(true); drawGame();
   if (G.kind === 'race') { raceDone(t); return; }
@@ -571,16 +572,16 @@ function vSprint() {
   on({ go: runSprint, back: () => go('play') });
 }
 function runSprint() {
-  let end = Date.now() + 60000, n = 0, bad = 0, q, flash = -1, over = false;
+  sprinting = true; let end = Date.now() + 60000, n = 0, bad = 0, q, flash = -1, over = false;
   main.innerHTML = `<div class="study"><div class="lf"><div class="tt"><h1 class="tag" id="sq"></h1></div><div id="bd"></div></div><div class="rt"><div class="duo"><span class="tag tm" id="tm" role="timer"></span><button class="btn alt" data-a="stop">${$t`結束`}</button></div><div class="tell pn" id="bub"></div></div></div>`;
   const b = new Board($('#bd'), i => {
     if (over || q.P.g[i]) return; if (i === q.s.place[0]) { n++; flash = -1; ask(); } else { bad++; end -= 2000; flash = i; draw(); }
   }, $t`快眼盤面`);
   const ask = () => { const P = position(Math.random() < .7 ? 'hb' : 'hl'), s = pick(P.steps); q = { P, s, U: new Set(S.UNITS[s.units[0]]) }; draw(); };
   const draw = () => { $('#sq').textContent = $t`${q.s.digits[0]} 在${S.uname(q.s.units[0])}的哪裡？`; b.draw({ v: q.P.g, p: q.P.g, cls: i => i === flash ? 'hb' : q.U.has(i) ? 'sm' : '' }); $('#bub').innerHTML = `${dogHead()}<div class="tx"><p class="big">${$t`${n} 題`}</p>${bad ? `<p class="mute">${$t`點錯 ${bad} 次`}</p>` : ''}</div>`; };
-  const stop = () => { if (over) return; over = true; clearInterval(spT); const pb = n > st.sprint.best; st.sprint.best = Math.max(n, st.sprint.best); st.sprint.log.push({ ts: Date.now(), n, bad }); st.sprint.log = st.sprint.log.slice(-60); save(true); openDlg(`${dogSit(n ? 'happy' : 'ok')}<h2>${$t`找對 ${n} 題${pb ? $t`，新紀錄！` : ''}`}</h2><p>${bad ? $t`點錯 ${bad} 次。` : $t`沒有點錯。`}${pb ? '' : $t.sp + $t`你的最佳是 ${st.sprint.best} 題。`}</p><div class="row"><button class="btn" data-a="r">${$t`再一次`}</button><button class="btn alt" data-a="b">${$t`看紀錄`}</button></div>`, { r: runSprint, b: vSprint }); };
+  const stop = () => { if (over) return; over = true; sprinting = false; clearInterval(spT); music(); const pb = n > st.sprint.best; st.sprint.best = Math.max(n, st.sprint.best); st.sprint.log.push({ ts: Date.now(), n, bad }); st.sprint.log = st.sprint.log.slice(-60); save(true); openDlg(`${dogSit(n ? 'happy' : 'ok')}<h2>${$t`找對 ${n} 題${pb ? $t`，新紀錄！` : ''}`}</h2><p>${bad ? $t`點錯 ${bad} 次。` : $t`沒有點錯。`}${pb ? '' : $t.sp + $t`你的最佳是 ${st.sprint.best} 題。`}</p><div class="row"><button class="btn" data-a="r">${$t`再一次`}</button><button class="btn alt" data-a="b">${$t`看紀錄`}</button></div>`, { r: runSprint, b: vSprint }); };
   clearInterval(spT); spT = setInterval(() => { const e = $('#tm'); if (!e || route() !== 'sprint') { clearInterval(spT); return; } const l = end - Date.now(); e.textContent = $t`${Math.max(0, Math.ceil(l / 1000))} 秒`; if (l <= 0) stop(); }, 100);
-  on({ stop }); ask();
+  on({ stop }); ask(); music();
 }
 
 /* ---------- 比賽 ---------- */
@@ -842,6 +843,27 @@ function vStats() {
   on({ pm: () => { calM--; vStats(); }, nm: () => { calM++; vStats(); }, day: b => { const d = b.dataset.d; if (st.daily[d]) toast($t`${+d.slice(8)} 日用了 ${clock(st.daily[d].t)}，錯 ${st.daily[d].e} 次`); else startDaily(d); }, sl: b => { sLv = +b.dataset.l; vStats(); }, play: () => go('play'), learn: () => go('learn'), wk: () => go('learn-' + wk) });
 }
 
+/* ---------- 背景音樂（曲子和聲音在 music.js） ----------
+   預設靜音，要自己按上方的喇叭，或戰鬥中在「設定」裡打開才有聲音；選擇只記在這台裝置。
+   畫面有變化就呼叫 music()，由它決定現在該播什麼。開著語音時一律不播，不然會被麥克風收進去 */
+const M = window.BGM, musicOn = () => st.opt.music === true, musicOk = () => !!M && musicOn() && !window.VOICE?.on;
+let sprinting = false, awake = false;
+function music() {
+  if (!M) return; if (!musicOk()) { M.stop(true); return; } if (!awake) return;
+  const r = route(), t = sprinting || r === 'game' && G && timed(G);
+  if (r === 'game' && G) {
+    if (paused || G.done) { M.stop(); return; }
+    const k = G.v.filter(x => !x).length / G.p.filter(x => !x).length, l = k > .75 ? 0 : k > .5 ? 1 : k > .25 ? 2 : 3; // 只看自己填了幾格，所以聽不出對錯，也聽不出對手的進度
+    M.play('fight', t ? 1.12 : 1, t ? Math.max(1, l) : l);
+  } else if (sprinting) M.play('fight', 1.12, 1); else if (!M.ending) M.play('home'); // 石像倒下的收尾先播完
+}
+const drawSnd = () => { const b = $('#snd'); b.hidden = !M; b.innerHTML = ic(musicOn() ? 'sound' : 'quiet'); b.setAttribute('aria-pressed', musicOn()); b.title = $t`背景音樂`; b.setAttribute('aria-label', b.title); if ($('#omus')) $('#omus').checked = musicOn(); };
+function setMusic(v) { st.opt.music = v; save(); drawSnd(); if (v) { awake = true; M.wake(); if (window.VOICE?.on) toast($t`開著語音時不會放音樂`); } music(); }
+$('#snd').onclick = () => setMusic(!musicOn()); drawSnd();
+/* 上次打開過的人再進來：瀏覽器要等他按一下才准出聲。iPhone 切出去再回來也靠這裡接回 */
+for (const k of ['click', 'keydown']) addEventListener(k, () => { if (!musicOk()) return; M.wake(); if (!awake) { awake = true; setTimeout(music, 60); } });
+addEventListener('bfs-voice', music); addEventListener('bfs-tail', music);
+
 /* ---------- 導覽與鍵盤 ---------- */
 const NAV = [['home', $t`首頁`], ['learn', $t`課程`], ['play', $t`解題`], ['race', $t`比賽`], ['stats', $t`紀錄`]];
 $('#nav').setAttribute('aria-label', $t`主選單`); $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" data-k="${k}">${ic(k)}<span>${n}</span></a>`).join('');
@@ -866,9 +888,9 @@ function setLang(l) {
   addEventListener('pointerdown', e => { if (!ls.hidden && !e.target.closest('.lang')) show(false); });
 }
 function render() {
-  const r = route(), V = { home: vHome, learn: vLearn, play: vPlay, game: vGame, sprint: vSprint, race: vRace, look: vLook, stats: vStats }; keyNum = null; Q = null; clearInterval(spT); gb = null;
+  const r = route(), V = { home: vHome, learn: vLearn, play: vPlay, game: vGame, sprint: vSprint, race: vRace, look: vLook, stats: vStats }; keyNum = null; Q = null; clearInterval(spT); gb = null; sprinting = false;
   const k = r === 'game' ? (G && timed(G) ? 'race' : 'play') : r === 'sprint' ? 'play' : r === 'look' ? 'race' : r; document.body.classList.toggle('ingame', r === 'game' && !!G); document.body.classList.toggle('racing', r === 'game' && !!G && timed(G)); $$('#nav a').forEach(a => a.dataset.k === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  (V[r] || vHome)(); syncVoice();
+  (V[r] || vHome)(); syncVoice(); music();
   if (afterGo) { const f = afterGo; afterGo = null; f(); }
 }
 addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
