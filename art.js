@@ -5,7 +5,13 @@
   const SHOW = [0, 1, 4, 2, 3, 5], MOOD = { ok: 0, happy: 1, think: 2, down: 2, sleep: 3 };
   /* 角色除了編號，也可以是捏的人：h 加七個字的造型碼 */
   const HU = window.HUMAN, man = w => typeof w === 'string' && /^h[0-9a-z]{7}$/.test(w), VW = { face: 'face', bust: 'bust', sit: 'stand', run: 'hero' }, FEEL = ['', 'happy', 'think', 'sleep'];
-  const sp = (k, w, r = 0) => man(w) ? `<i class="sp ${k} hu" style="--r:${r};background-image:url(${HU.url(w.slice(1), VW[k.split(' ')[0]], FEEL[r])})" aria-hidden="true"></i>` : `<i class="sp ${k}" style="--c:${CH[w] ? w : 0};--r:${r}" aria-hidden="true"></i>`;
+  /* 動物可以戴配件（gear.js）。只寫編號就畫成這台裝置上他現在的打扮；指定打扮寫成 a＋編號＋配件碼，例如別人的動物，wear 會組好 */
+  const GE = window.GEAR; let worn = () => ''; const wear = (w, g) => man(w) ? w : 'a' + (CH[w] ? w : 0) + (GE.clean(+w || 0, g) || '0000');
+  const pet = (k, w, r) => {
+    const s = typeof w === 'string' && /^a[0-5][0-9a-z]{4}$/.test(w), a = s ? +w[1] : CH[w] ? +w : 0, g = GE.clean(a, s ? w.slice(2) : worn(a)), v = k.split(' ')[0], lay = (c, b) => { const u = g && GE.url(v, a, g, b); return u ? `<i class="${c}" style="background-image:url(${u})"></i>` : ''; }, back = lay('gl', 1), body = (back ? back + '<i class="gm"></i>' : '') + lay('gl');
+    return `<i class="sp ${k}${body ? ' gd' : ''}" style="--c:${a};--r:${r}" aria-hidden="true">${body}</i>`;
+  };
+  const sp = (k, w, r = 0) => man(w) ? `<i class="sp ${k} hu" style="--r:${r};background-image:url(${HU.url(w.slice(1), VW[k.split(' ')[0]], FEEL[r])})" aria-hidden="true"></i>` : pet(k, w, r);
   const head = w => sp('face', w), bust = (w, m) => sp('bust', w, MOOD[m] || 0), sit = (w, m) => sp('sit', w, MOOD[m] || 0), run = (w, on) => sp('run' + (on ? ' on' : ''), w);
   const mini = w => man(w) ? bust(w) : run(w); // 名單裡：動物用側面，人用半身
 
@@ -39,5 +45,5 @@
   /* 小小的石像頭：放在對手的血條後面，說明這是他那隻石像的血。l 是難度 1–5 */
   const GC = [0, '#a9dcc2', '#b9a5e0', '#bfe1f7', '#ee9a72', '#7a70b4'], GOL = ['..oooooo..', '.obbbbbbo.', 'obbbbbbbbo', 'obddddddbo', 'obdyddydbo', 'obddddddbo', 'obbbbbbbbo', '.oooooooo.'];
   const gol = l => `<svg class="gol" viewBox="0 0 10 8" shape-rendering="crispEdges" aria-hidden="true">${GOL.map((r, y) => [...r].map((c, x) => c === '.' ? '' : `<path fill="${{ o: '#2b3a67', b: GC[l] || GC[2], d: '#3b2f5c', y: '#ffd23f' }[c]}" d="M${x} ${y}h1v1h-1z"/>`).join('')).join('')}</svg>`;
-  window.ART = { gol, CH, SHOW, man, head, bust, sit, run, mini, ic };
+  window.ART = { dress: f => { worn = f; }, wear, gol, CH, SHOW, man, head, bust, sit, run, mini, ic };
 })();

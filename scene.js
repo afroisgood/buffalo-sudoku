@@ -12,17 +12,17 @@
     const day = o.done ? [$t`今天寫完了`, o.done] : [o.cur ? $t`繼續今天的題目` : $t`今天的題目`, o.lv + (o.streak ? $t`，連續 ${o.streak} 天` : '')];
     const dayL = $t`今天的題目，${o.lv}${o.done ? $t`，已完成` : ''}`, desk = o.cont ? $t`繼續上次的題目` : $t`解題`, deskT = o.cont ? $t`繼續上次那題` : $t`自己選一題`;
     const cal = p => `<div class="cal0" aria-hidden="true" style="${at(...p)}"><span>${$t`${d.getMonth() + 1} 月　星期${wk}`.replace('　', ' ')}</span><b>${d.getDate()}</b></div>`, arrow = o.done ? '' : A.ic('down', 'ptr');
-    if (T) return `${pet('d', 4, A.sit(4, m.d), [12, 176, 96, 130])}${pet('r', 1, A.bust(1, m.r), [6, 486, 92, 80], 'cut')}${cal([139, 176, 110, 140])}
+    if (T) return `${pet('d', 4, A.sit(4, m.d), [12, 176, 96, 130])}${pet('r', 1, A.bust(1, m.r), [6, 486, 92, 80], 'sofa')}${cal([139, 176, 110, 140])}
       ${hot('daily', [136, 160, 116, 158], dayL, lab(...day, 142), arrow)}${hot('stats', [276, 180, 92, 112], $t`紀錄`, lab($t`紀錄`, '', 116))}
-      ${hot('learn', [24, 384, 220, 108], $t`課程，十二種技巧`, lab($t`課程：十二種技巧`, o.next, 70))}${hot('race', [256, 386, 130, 240], $t`比賽`, lab($t`出門比賽`, '', -14))}
+      ${hot('learn', [24, 384, 220, 108], $t`課程，十二種技巧`, lab($t`課程：十二種技巧`, o.next, 50))}${hot('race', [256, 386, 130, 240], $t`比賽`, lab($t`出門比賽`, '', -14))}
       ${hot('play', [2, 688, 200, 84], desk, lab(deskT, o.cont, 24, '', -4))}${hot('sprint', [168, 622, 60, 68], $t`60 秒快眼`, lab($t`60 秒快眼`, '', -32, '', -28))}
-      <i class="shade" style="${at(258, 752, 118, 15)}"></i>${pet('f', 0, A.sit(0, m.f), [250, 606, 120, 162])}
+      <i class="shade" style="${at(258, 752, 118, 15)}"></i>${hot('wear', [168, 706, 92, 40], $t`換配件`, lab($t`換配件`))}${pet('f', 0, A.sit(0, m.f), [250, 606, 120, 162])}
       ${say('d', o.say.d, [12, 146, 158], 'up t1')}${say('r', o.say.r, [102, 506, 146], 'lf')}${say('f', o.say.f, [220, 588, 160], 'up t2')}`;
-    return `${pet('d', 4, A.sit(4, m.d), [128, 268, 96, 130])}${pet('r', 1, A.bust(1, m.r), [196, 388, 115, 99], 'cut')}${cal([316, 210, 158, 186])}
+    return `${pet('d', 4, A.sit(4, m.d), [128, 268, 96, 130])}${pet('r', 1, A.bust(1, m.r), [196, 388, 115, 99], 'sofa')}${cal([316, 210, 158, 186])}
       ${hot('daily', [312, 190, 166, 212], dayL, lab(...day, 192), arrow)}${hot('learn', [498, 228, 290, 150], $t`課程，十二種技巧`, lab($t`課程：十二種技巧`, o.next, 150))}
       ${hot('stats', [820, 220, 118, 150], $t`紀錄`, lab($t`紀錄`, '', 158))}${hot('race', [964, 226, 220, 396], $t`比賽`, lab($t`出門比賽`, '', -14, 'big'))}
       ${hot('play', [424, 580, 250, 144], desk, lab(deskT, o.cont, 56, 'big'))}${hot('sprint', [674, 508, 74, 90], $t`60 秒快眼`, lab($t`60 秒快眼`, '', -32))}
-      <i class="shade" style="${at(896, 756, 150, 20)}"></i>${pet('f', 0, A.sit(0, m.f), [890, 574, 144, 195])}
+      <i class="shade" style="${at(896, 756, 150, 20)}"></i>${hot('wear', [1046, 712, 112, 44], $t`換配件`, lab($t`換配件`))}${pet('f', 0, A.sit(0, m.f), [890, 574, 144, 195])}
       ${say('d', o.say.d, [84, 158, 190], 'up t1')}${say('r', o.say.r, [60, 612, 190], 'dn')}${say('f', o.say.f, [852, 556, 224], 'up t2')}`;
   }
 
